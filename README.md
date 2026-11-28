@@ -17,6 +17,12 @@ AI는 시험지 분석·분류·연결 관계 파악에만 사용하며, **새�
 
 **예시 데이터**(`src/lib/sample-data.ts`)는 가상 학교·가상 작품·가상 문항이며 실제 기출문제가 아닙니다. 화면에도 항상 예시로 표시됩니다. 2015→2022 대응표 역시 공식 자료로 검증한 것이 아니며, 3단계에서 국가교육과정정보센터(NCIC) 원문을 바탕으로 구축합니다.
 
+## 웹사이트 (GitHub Pages)
+
+https://advanceozeta-debug.github.io/exam-filter/
+
+`docs/` 폴더가 배포본입니다. 코드를 바꾼 뒤 `npm run build:pages` 로 다시 만들어 함께 커밋합니다.
+
 ## 실행
 
 ```bash

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:db": "node db/check-schema.mjs"
+    "test:db": "node db/check-schema.mjs",
+    "build:pages": "PAGES=1 next build && rm -rf docs && cp -r out docs && touch docs/.nojekyll"
   },
   "dependencies": {
     "next": "16.4.6",
