@@ -9,16 +9,24 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:db": "node db/check-schema.mjs",
-    "build:pages": "PAGES=1 next build && rm -rf docs && cp -r out docs && touch docs/.nojekyll"
+    "build:pages": "PAGES=1 next build && rm -rf docs && cp -r out docs && touch docs/.nojekyll",
+    "prebuild": "sh scripts/copy-assets.sh",
+    "predev": "sh scripts/copy-assets.sh"
   },
   "dependencies": {
     "next": "16.4.6",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "recharts": "^3.11.2",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "@tailwindcss/turbopack": "4.3.3",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/kor": "^1.0.0",
     "@types/node": "^22.20.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",

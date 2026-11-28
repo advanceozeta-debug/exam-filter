@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useStore, defaultRange } from "@/lib/store";
-import { getDataset } from "@/lib/data";
+import { useData } from "@/lib/userdata";
+import { RangeExtractor, PageRangePicker } from "@/components/RangeTools";
 import { rangeConflicts } from "@/lib/matching";
 import { SUBJECTS, EXAM_TYPES, subjectMeta } from "@/lib/labels";
-import { SampleNotice, NotConnected } from "@/components/SampleNotice";
+import { SampleNotice } from "@/components/SampleNotice";
 import type { Difficulty, ExamRange, QuestionFormat, RangeSpec, Subject } from "@/lib/types";
 
 const SAMPLE_RANGES: Partial<Record<Subject, Pick<ExamRange, "base">>> = {
@@ -15,14 +16,15 @@ const SAMPLE_RANGES: Partial<Record<Subject, Pick<ExamRange, "base">>> = {
 
 export default function RangePage() {
   const { range, setRange, ready } = useStore();
-  const ds = getDataset();
-  if (!ready) return null;
+  const { dataset: ds, ready: dataReady } = useData();
+  if (!ready || !dataReady) return null;
 
   const meta = subjectMeta(range.subject);
   const concepts = ds.concepts.filter((c) => c.subject === range.subject && c.curriculum === "2022" && c.schoolLevel === range.schoolLevel);
   const units = [...new Set(concepts.map((c) => c.unit))];
   // 작품/본문은 해당 과목 시험지에 등장한 것만 (국어·영어)
   const works = ds.works.filter((w) =>
+    w.subject === range.subject ||
     ds.passages.some((p) => p.workId === w.id && ds.papers.find((x) => x.id === p.examPaperId)?.subject === range.subject),
   );
   const conflicts = rangeConflicts(range);
@@ -71,7 +73,7 @@ export default function RangePage() {
             <label className="label">학교</label>
             <select className="field" value={range.schoolId ?? ""} onChange={(e) => update({ schoolId: e.target.value || null })}>
               <option value="">선택 안 함</option>
-              {ds.schools.map((s) => <option key={s.id} value={s.id}>{s.name} (예시)</option>)}
+              {ds.schools.map((s) => <option key={s.id} value={s.id}>{s.name}{s.id.startsWith("SCH-") ? " (예시)" : ""}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -167,20 +169,17 @@ export default function RangePage() {
               </div>
             </div>
           )}
-          {concepts.length === 0 && <p className="text-sm text-slate-500">이 과목의 예시 개념 데이터가 아직 없습니다. 교육과정 데이터는 3단계에서 공식 자료를 바탕으로 구축합니다.</p>}
+          {concepts.length === 0 && <p className="text-sm text-slate-500">이 과목·학교급의 개념이 없습니다. <Link href="/curriculum" className="underline">교육과정 관리</Link>에서 공식 자료를 바탕으로 입력해 주세요.</p>}
           <div>
             <label className="label">직접 입력 (메모)</label>
             <textarea className="field" rows={2} value={range[key].freeText ?? ""} placeholder={key === "base" ? "예: 교과서 p.12~45, 2단원 전체" : ""}
               onChange={(e) => updateSpec(key, { ...range[key], freeText: e.target.value })} />
-            {key === "base" && (
-              <p className="mt-1 text-xs text-slate-500">
-                {range.textbook?.publisher ? "교과서 페이지 ↔ 단원 대응 데이터는 3단계에서 구축합니다." : "교과서 정보가 없으면 페이지 번호만으로 범위를 판단하지 않습니다."} 직접 입력한 내용은 아직 자동 매칭에 쓰이지 않습니다.
-              </p>
+            {key !== "excluded" && (
+              <p className="mt-1 text-xs text-slate-500">메모는 기록용입니다. 자동 매칭에는 위에서 고른 개념·작품이 쓰입니다.</p>
             )}
           </div>
-          {key === "additional" && (
-            <NotConnected>학습지·수업 프린트·시험 범위 안내문 업로드와 AI 범위 추출(추출 결과를 먼저 보여주고 확인받기)은 2~4단계에서 연결합니다.</NotConnected>
-          )}
+          {key === "base" && <PageRangePicker />}
+          {key === "additional" && <RangeExtractor />}
         </section>
       ))}
 

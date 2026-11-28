@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { analyzeLayout, parseAnswerSheet, readingOrder } from "../analysis/layout";
+import type { OcrLine } from "../types";
+
+// 2단 시험지를 흉내 낸 줄 데이터
+const L = (text: string, x: number, y: number, w = 0.4): OcrLine => ({ text, x, y, w, h: 0.015 });
+const page1: OcrLine[] = [
+  L("2025학년도 1학기 중간고사 국어 1학년", 0.2, 0.03, 0.6),
+  L("1학년 반 번 이름", 0.6, 0.06, 0.3),
+  L("[1~3] 다음 글을 읽고 물음에 답하시오.", 0.06, 0.12),
+  L("「봄길」 돌담 아래 햇살은", 0.06, 0.15),
+  L("오래 접어 둔 편지처럼", 0.06, 0.17),
+  L("1. 윗글의 주제로 적절한 것은?", 0.06, 0.4),
+  L("① 가 ② 나 ③ 다 ④ 라 ⑤ 마", 0.06, 0.43),
+  L("2. <보기>를 참고할 때 적절한 것은?", 0.06, 0.55),
+  L("<보기>", 0.06, 0.58),
+  L("비유는 다른 대상에 빗대는 것", 0.06, 0.6),
+  L("① 가 ② 나 ③ 다 ④ 라 ⑤ 마", 0.06, 0.65),
+  L("3. 윗글의 표현 방법은?", 0.53, 0.12),
+  L("① 가 ② 나 ③ 다 ④ 라 ⑤ 마", 0.53, 0.15),
+  L("4. 3번에서 구한 결과를 이용하여 쓰시오.", 0.53, 0.3),
+  L("- 1 -", 0.48, 0.95, 0.04),
+];
+const page2: OcrLine[] = [
+  L("다음 자료를 보고 두 물음에 답하시오.", 0.06, 0.1),
+  L("(표) 인구 변화", 0.06, 0.13),
+  L("5. 위 자료에 대한 설명으로 옳은 것은?", 0.06, 0.3),
+  L("① ② ③ ④ ⑤", 0.06, 0.33),
+  L("6. 위 자료를 해석한 것은?", 0.06, 0.5),
+  L("① ② ③ ④ ⑤", 0.06, 0.53),
+  L("서술형 1. 윗글의 주제를 쓰시오.", 0.53, 0.1),
+  L("(조건) 한 문장으로 쓸 것", 0.53, 0.13),
+  L("답:", 0.53, 0.3),
+];
+
+const r = analyzeLayout("T", [{ index: 1, lines: page1 }, { index: 2, lines: page2 }], {
+  works: [{ id: "W1", title: "봄길" }],
+  concepts: [{ id: "C1", curriculum: "2022", subject: "korean", unit: "문학", name: "비유", schoolLevel: "middle" }],
+});
+const q = (n: number) => r.questions.find((x) => x.originalNumber === n)!;
+
+describe("2단 읽기 순서", () => {
+  it("왼쪽 단 다음 오른쪽 단", () => {
+    const order = readingOrder([{ index: 1, lines: page1 }]).map((l) => l.text.slice(0, 2));
+    expect(order.indexOf("3.")).toBeGreaterThan(order.indexOf("2."));
+  });
+});
+
+describe("구조 분석", () => {
+  it("문항 번호를 모두 찾는다", () => {
+    expect(r.questions.map((x) => x.displayNumber)).toEqual(["1", "2", "3", "4", "5", "6", "서술형 1"]);
+  });
+  it("[1~3] 지시문의 공통 지문을 1~3번에 연결하고 4번에는 연결하지 않는다", () => {
+    const p = r.passages[0];
+    expect(p.instructionRange).toEqual([1, 3]);
+    expect(p.workId).toBe("W1");
+    for (const n of [1, 2, 3]) expect(q(n).references.some((x) => x.targetId === p.id && x.reviewStatus === "confirmed")).toBe(true);
+    expect(q(4).references.some((x) => x.targetId === p.id)).toBe(false);
+  });
+  it("2번의 <보기>는 2번에만 연결된 개별 보기", () => {
+    expect(r.materials).toHaveLength(1);
+    expect(r.materials[0].embeddedInQuestionId).toBe(q(2).id);
+    expect(q(1).references.some((x) => x.targetType === "material")).toBe(false);
+  });
+  it("'두 물음' 지시문은 다음 두 문항에 연결", () => {
+    const p = r.passages[1];
+    expect(q(5).references[0].targetId).toBe(p.id);
+    expect(q(6).references[0].targetId).toBe(p.id);
+  });
+  it("선행 문항 관계", () => {
+    expect(q(4).prerequisiteQuestionIds).toEqual([q(3).id]);
+  });
+  it("서술형 형식 / 객관식 형식", () => {
+    expect(q(101).format).toBe("written");
+    expect(q(1).format).toBe("multiple_choice");
+  });
+  it("이름 줄은 개인정보 영역, 쪽 번호는 영역에서 제외", () => {
+    expect(r.privacy[1]).toHaveLength(1);
+    expect(r.questions.some((x) => x.analysisText?.includes("- 1 -"))).toBe(false);
+  });
+  it("문항 영역은 다음 문항 시작 직전까지 (그림 포함)", () => {
+    const reg = q(1).regions[0];
+    expect(reg.y + reg.height).toBeLessThanOrEqual(0.55);
+    expect(reg.y + reg.height).toBeGreaterThan(0.5);
+  });
+  it("개념은 자동 제안만 하고 문항은 검토 대상", () => {
+    expect(q(2).concepts.map((c) => c.conceptId)).toEqual(["C1"]);
+    expect(r.questions.every((x) => x.analysisStatus === "review_required")).toBe(true);
+  });
+});
+
+describe("정답표", () => {
+  it("번호-답 쌍만 읽는다", () => {
+    const m = parseAnswerSheet("1 ③ 2. ⑤ 3번 ① 서술형은 별도");
+    expect([...m.entries()]).toEqual([[1, "③"], [2, "⑤"], [3, "①"]]);
+  });
+});
+
+import { groupWordsIntoLines } from "../analysis/ingest";
+describe("단어 → 줄 묶기", () => {
+  it("같은 높이라도 2단 사이 간격에서 나누고, 순서를 가로로 맞춘다", () => {
+    const w = (text: string, x: number, y: number) => ({ text, x, y, w: text.length * 10, h: 12 });
+    const lines = groupWordsIntoLines([w("다른", 86, 101), w("3.", 600, 100), w("대상을", 50, 100), w("윗글", 630, 99)], 1000, 1000);
+    expect(lines.map((l) => l.text)).toEqual(["대상을 다른", "3. 윗글"]);
+  });
+});
+
+import { validateAiQuestion } from "../analysis/ai";
+describe("AI 결과 검증 (16장 형식)", () => {
+  it("기획서 예시 형식은 통과, 잘못된 좌표·정답 생성 표시는 실패", () => {
+    const ok = { question_id: "Q002", exam_paper_id: "EXAM001", original_number: 2, required_passages: ["P001"], required_materials: ["B001"], required_questions: [], core_concepts: ["비유법"], prerequisite_concepts: [], match_status: "review_required", source_regions: [{ page: 1, x: 0.1, y: 0.4, width: 0.8, height: 0.25 }], difficulty_type: "ai_estimated", answer: null };
+    expect(validateAiQuestion(ok).ok).toBe(true);
+    expect(validateAiQuestion({ ...ok, source_regions: [{ page: 1, x: 2, y: 0, width: 1, height: 1 }] }).ok).toBe(false);
+    expect(validateAiQuestion({ ...ok, match_status: "maybe" }).ok).toBe(false);
+  });
+});

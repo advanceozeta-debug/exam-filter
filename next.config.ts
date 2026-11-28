@@ -4,6 +4,7 @@ import type { NextConfig } from "next";
 const pages = process.env.PAGES === "1";
 
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_BASE_PATH: pages ? "/exam-filter" : "" },
   ...(pages ? { output: "export", basePath: "/exam-filter", trailingSlash: true, images: { unoptimized: true } } : {}),
   // 정적 내보내기에서는 PPR(cacheComponents)을 쓸 수 없다
   cacheComponents: !pages,

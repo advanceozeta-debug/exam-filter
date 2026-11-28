@@ -115,3 +115,30 @@ describe("문제집 구성 (11-3, 11-4, 7-5)", () => {
     expect(wb.issues.length).toBe(1);
   });
 });
+
+import { composeMock } from "../mock";
+import { similarQuestions } from "../similar";
+
+describe("모의고사 (14-3)", () => {
+  it("실제 후보 문항만 쓰고 부족하면 부족 수를 알린다", () => {
+    const cands = ["EX-K1-Q1", "EX-K1-Q2"];
+    const p = composeMock(ds, cands, { count: 5, difficultyRatio: { low: 1, mid: 1, high: 1 }, writtenRatio: 0, balanceUnits: true, seed: 7 });
+    expect(p.questionIds.every((id) => cands.includes(id))).toBe(true);
+    expect(p.questionIds).toHaveLength(2);
+    expect(p.shortfall).toBe(3);
+  });
+  it("선행 문항은 바로 앞에 함께 들어간다", () => {
+    const p = composeMock(ds, ["EX-M1-Q11", "EX-M1-Q12"], { count: 2, difficultyRatio: { low: 1, mid: 1, high: 1 }, writtenRatio: 0.5, balanceUnits: false, seed: 3 });
+    expect(p.questionIds.indexOf("EX-M1-Q11")).toBeLessThan(p.questionIds.indexOf("EX-M1-Q12"));
+  });
+});
+
+describe("유사 기출 (14-2)", () => {
+  it("같은 작품·같은 개념(2015→2022 대응 포함)으로 묶는다", () => {
+    const q = ds.questions.find((x) => x.id === "EX-M2-Q5")!;
+    const ids = similarQuestions(ds, q).map((h) => h.question.id);
+    expect(ids).toContain("EX-M1-Q11"); // 2015 정비례 → 2022 정비례
+    const k = similarQuestions(ds, ds.questions.find((x) => x.id === "EX-K1-Q1")!);
+    expect(k[0].reasons.join()).toContain("같은 작품");
+  });
+});

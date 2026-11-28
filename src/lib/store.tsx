@@ -6,23 +6,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { ExamRange, Subject } from "./types";
 
-export interface RegisteredPaper {
-  id: string;
-  fileName: string;
-  fileSize: number;
-  fileHash: string; // SHA-256 (6-4 중복 업로드 확인)
-  answerFileName?: string;
-  schoolName: string;
-  schoolLevel: "middle" | "high";
-  grade: number;
-  subject: Subject;
-  year: number;
-  examType: string;
-  curriculum: "2015" | "2022" | "unknown";
-  status: "pending_analysis"; // 2단계(AI 분석) 연결 전
-  createdAt: string;
-}
-
 export const defaultRange = (subject: Subject = "korean"): ExamRange => ({
   id: "local",
   schoolId: "SCH-A",
@@ -48,7 +31,6 @@ interface State {
   range: ExamRange;
   workbook: string[];
   workbookTitle: string;
-  papers: RegisteredPaper[];
 }
 
 interface Ctx extends State {
@@ -57,15 +39,13 @@ interface Ctx extends State {
   toggleWorkbook: (id: string) => void;
   setWorkbook: (ids: string[]) => void;
   setWorkbookTitle: (t: string) => void;
-  addPaper: (p: RegisteredPaper) => void;
-  removePaper: (id: string) => void;
 }
 
-const KEY = "exam-filter:v1";
+const KEY = "exam-filter:v2";
 const StoreCtx = createContext<Ctx | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>({ range: defaultRange(), workbook: [], workbookTitle: "나의 기출문제집", papers: [] });
+  const [state, setState] = useState<State>({ range: defaultRange(), workbook: [], workbookTitle: "나의 기출문제집" });
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -96,11 +76,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
   const setWorkbook = useCallback((workbook: string[]) => setState((s) => ({ ...s, workbook })), []);
   const setWorkbookTitle = useCallback((workbookTitle: string) => setState((s) => ({ ...s, workbookTitle })), []);
-  const addPaper = useCallback((p: RegisteredPaper) => setState((s) => ({ ...s, papers: [p, ...s.papers] })), []);
-  const removePaper = useCallback((id: string) => setState((s) => ({ ...s, papers: s.papers.filter((p) => p.id !== id) })), []);
 
   return (
-    <StoreCtx.Provider value={{ ...state, ready, setRange, toggleWorkbook, setWorkbook, setWorkbookTitle, addPaper, removePaper }}>
+    <StoreCtx.Provider value={{ ...state, ready, setRange, toggleWorkbook, setWorkbook, setWorkbookTitle }}>
       {children}
     </StoreCtx.Provider>
   );

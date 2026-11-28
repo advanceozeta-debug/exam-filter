@@ -26,6 +26,34 @@ export interface Concept {
   name: string;
   schoolLevel: SchoolLevel;
   grade?: number;
+  subSubject?: string;
+  keywords?: string[]; // 문항 텍스트에서 개념 후보를 찾을 때 쓰는 단어
+  standardIds?: string[];
+  userDefined?: boolean;
+}
+
+export interface CurriculumStandard {
+  id: string;
+  curriculum: Curriculum;
+  schoolLevel: SchoolLevel;
+  gradeBand: string;
+  subject: Subject;
+  subSubject?: string;
+  code: string; // 공식 성취기준 코드 — 공식 원문에서 옮긴 것만
+  content: string;
+  source: string; // 공식 출처 URL/문서명
+}
+
+export interface Textbook {
+  id: string;
+  curriculum: Curriculum;
+  subject: Subject;
+  schoolLevel: SchoolLevel;
+  grade: number;
+  publisher: string;
+  leadAuthor: string;
+  edition?: string;
+  units: { name: string; pageFrom?: number; pageTo?: number; conceptIds: string[]; workIds: string[] }[];
 }
 
 export interface CurriculumMapping {
@@ -40,6 +68,9 @@ export interface Work {
   id: string;
   title: string;
   author?: string;
+  subject?: Subject;
+  kind?: "literature" | "textbook" | "external";
+  aliases?: string[]; // 시험지에서 찾을 때 쓸 다른 표기
 }
 
 export interface SourceRegion {
@@ -60,6 +91,7 @@ export interface Passage {
   isCommon: boolean;
   instructionText?: string; // 원본 지시문 그대로
   instructionRange?: [number, number];
+  instructionRegion?: SourceRegion; // 지시문 줄 위치 (검토 화면 노란색 표시)
   previewText: string; // 1단계: 원본 이미지 대신 표시할 텍스트
   regions: SourceRegion[];
 }
@@ -69,6 +101,7 @@ export interface Material {
   examPaperId: string;
   materialType: "보기" | "표" | "그래프" | "그림" | "지도" | "실험 자료" | "수식" | "공통 조건";
   isCommon: boolean;
+  embeddedInQuestionId?: string; // 문항 영역 안에 이미 포함된 보기 → 문제집에서 따로 출력하지 않음
   previewText: string;
   regions: SourceRegion[];
 }
@@ -90,18 +123,22 @@ export interface QuestionConcept {
 export interface Question {
   id: string;
   examPaperId: string;
-  originalNumber: number;
+  originalNumber: number; // 서술형 n 은 100+n 으로 저장
+  displayNumber?: string; // 화면 표시용 원본 번호 (예: '서술형 2')
+  analysisText?: string; // 검색·분석용 전체 텍스트 (출력은 원본 영역)
   questionType: string;
   format: QuestionFormat;
   previewText: string;
   difficulty?: Difficulty;
-  difficultySource?: "ai_estimated" | "measured";
+  difficultySource?: "ai_estimated" | "measured" | "user_estimated";
   originalAnswer: string | null; // 정답표가 없으면 null
   analysisStatus: AnalysisStatus;
   references: QuestionReference[];
   concepts: QuestionConcept[];
   prerequisiteQuestionIds: string[];
   regions: SourceRegion[];
+  reviewNotes?: string[]; // 자동 분석이 남긴 검토 사유
+  points?: number;
 }
 
 export interface ExamPaper {
@@ -118,6 +155,52 @@ export interface ExamPaper {
   permission: "private_owner" | "school_provided" | "public_allowed" | "licensed";
   analysisStatus: AnalysisStatus;
   isSample: boolean; // 예시 데이터 표시용
+  fileName?: string;
+  fileHash?: string;
+  pageCount?: number;
+  hasAnswerSheet?: boolean;
+  analysisMethod?: string; // 예: 'PDF 텍스트 + 규칙 기반 분석', 'OCR + 규칙 기반 분석'
+  reviewNotes?: string[];
+  createdAt?: string;
+}
+
+export interface OcrLine {
+  text: string;
+  x: number; // 페이지 기준 0~1
+  y: number;
+  w: number;
+  h: number;
+  conf?: number;
+}
+
+export interface PaperPage {
+  paperId: string;
+  index: number; // 1부터
+  width: number; // 렌더링 이미지 픽셀
+  height: number;
+  imageKey: string; // IndexedDB 키
+  textSource: "pdf-text" | "ocr";
+  lines: OcrLine[];
+  privacy: SourceRegion[]; // 이름·학번 등 가릴 영역
+  meanConfidence?: number;
+}
+
+export interface WrongAnswer {
+  questionId: string;
+  reason: string;
+  myAnswer?: string;
+  log: { at: string; result: "correct" | "wrong" | "unknown"; answer?: string }[];
+  state: "todo" | "reviewing" | "done";
+  createdAt: string;
+}
+
+export interface MockExam {
+  id: string;
+  title: string;
+  createdAt: string;
+  minutes: number;
+  questionIds: string[];
+  settings: Record<string, unknown>;
 }
 
 export interface RangeSpec {
@@ -155,6 +238,9 @@ export interface ExamRange {
 }
 
 export interface Dataset {
+  standards?: CurriculumStandard[];
+  textbooks?: Textbook[];
+  pages?: PaperPage[];
   schools: School[];
   concepts: Concept[];
   mappings: CurriculumMapping[];

@@ -6,10 +6,14 @@ import { useStore } from "@/lib/store";
 
 const LINKS = [
   { href: "/", label: "홈" },
-  { href: "/papers/new", label: "기출문제 등록" },
+  { href: "/papers", label: "기출문제 등록" },
   { href: "/range", label: "시험 범위" },
   { href: "/search", label: "맞춤 검색" },
   { href: "/workbook", label: "나의 문제집" },
+  { href: "/curriculum", label: "교육과정" },
+  { href: "/trends", label: "출제 경향" },
+  { href: "/mock", label: "모의고사" },
+  { href: "/wrong", label: "오답 노트" },
 ];
 
 export function Nav() {

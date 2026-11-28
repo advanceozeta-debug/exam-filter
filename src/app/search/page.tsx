@@ -3,21 +3,23 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { getDataset } from "@/lib/data";
+import { useData } from "@/lib/userdata";
+import { QuestionPreview } from "@/components/QuestionPreview";
+import { similarQuestions } from "@/lib/similar";
 import { searchQuestions } from "@/lib/matching";
 import { MATCH_LABEL, COMPAT_LABEL, DIFFICULTY_LABEL, subjectMeta, examTypeLabel } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
-import type { MatchResult, MatchStatus } from "@/lib/types";
+import type { Dataset, MatchResult, MatchStatus } from "@/lib/types";
 
 const TABS: MatchStatus[] = ["in_range", "partial", "review_required", "out_of_range"];
 
 export default function SearchPage() {
   const { range, workbook, toggleWorkbook, ready } = useStore();
-  const ds = getDataset();
+  const { dataset: ds, ready: dataReady } = useData();
   const { results, counts } = useMemo(() => searchQuestions(ds, range), [ds, range]);
   const [tab, setTab] = useState<MatchStatus>("in_range");
   const noRange = range.base.conceptIds.length + range.base.workIds.length + range.additional.conceptIds.length + range.additional.workIds.length === 0;
-  if (!ready) return null;
+  if (!ready || !dataReady) return null;
 
   const shown = results.filter((r) => r.status === tab);
   const want = range.options.desiredCount;
@@ -78,7 +80,7 @@ export default function SearchPage() {
       <div className="space-y-3">
         {shown.length === 0 && <p className="py-8 text-center text-sm text-slate-500">해당하는 문항이 없습니다.</p>}
         {shown.map((r) => (
-          <QuestionCard key={r.questionId} result={r} inWorkbook={workbook.includes(r.questionId)} onToggle={() => toggleWorkbook(r.questionId)} />
+          <QuestionCard key={r.questionId} ds={ds} result={r} inWorkbook={workbook.includes(r.questionId)} onToggle={() => toggleWorkbook(r.questionId)} />
         ))}
       </div>
     </div>
@@ -94,18 +96,14 @@ function Count({ label, n, cls = "" }: { label: string; n: number; cls?: string 
   );
 }
 
-function QuestionCard({ result, inWorkbook, onToggle }: { result: MatchResult; inWorkbook: boolean; onToggle: () => void }) {
-  const ds = getDataset();
+function QuestionCard({ ds, result, inWorkbook, onToggle }: { ds: Dataset; result: MatchResult; inWorkbook: boolean; onToggle: () => void }) {
+  const { user, update } = useData();
   const [open, setOpen] = useState(false);
+  const [similar, setSimilar] = useState(false);
   const q = ds.questions.find((x) => x.id === result.questionId)!;
   const paper = ds.papers.find((p) => p.id === q.examPaperId)!;
   const school = ds.schools.find((s) => s.id === paper.schoolId);
   const core = q.concepts.filter((c) => c.role === "core").map((c) => ds.concepts.find((x) => x.id === c.conceptId));
-  const refs = q.references.map((ref) =>
-    ref.targetType === "passage"
-      ? { id: ref.targetId, kind: "지문", item: ds.passages.find((p) => p.id === ref.targetId) }
-      : { id: ref.targetId, kind: ds.materials.find((m) => m.id === ref.targetId)?.materialType ?? "자료", item: ds.materials.find((m) => m.id === ref.targetId) },
-  );
   const addable = result.status === "in_range" || result.status === "partial";
   const pre = q.prerequisiteQuestionIds.map((id) => ds.questions.find((x) => x.id === id)?.originalNumber);
 
@@ -117,39 +115,43 @@ function QuestionCard({ result, inWorkbook, onToggle }: { result: MatchResult; i
         <span className="chip bg-slate-100 text-slate-600">{paper.curriculum ? `${paper.curriculum} 개정` : "교육과정 미확인"} · {COMPAT_LABEL[result.compatibility]}</span>
         {paper.isSample && <span className="chip bg-amber-100 text-amber-800">예시</span>}
         <span className="text-slate-500">
-          {school?.name ?? "학교 미확인"} · {paper.year ?? "연도 미확인"} · {examTypeLabel(paper.examType)} · 원본 {q.originalNumber}번
+          {school?.name ?? "학교 미확인"} · {paper.year ?? "연도 미확인"} · {examTypeLabel(paper.examType)} · 원본 {q.displayNumber ?? q.originalNumber}번
         </span>
       </div>
 
-      {/* 원본 문제 미리보기 — 2단계부터 원본 시험지 영역 이미지로 대체 */}
-      <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
-        {refs.map((r) => (
-          <div key={r.id} className={`rounded-lg border-l-4 px-3 py-1.5 text-xs ${r.item ? (r.kind === "지문" ? "border-blue-400 bg-blue-50" : "border-purple-400 bg-purple-50") : "border-orange-400 bg-orange-50"}`}>
-            <b>{r.kind}{r.item && "label" in r.item && r.item.label ? ` ${r.item.label}` : ""}</b> {r.item ? r.item.previewText : `— 누락됨 (${r.id})`}
-          </div>
-        ))}
-        <p className="rounded-lg border-l-4 border-green-500 bg-white px-3 py-2">{q.previewText}</p>
-      </div>
+      <QuestionPreview ds={ds} q={q} />
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
         <span>단원: {[...new Set(core.map((c) => c?.unit).filter(Boolean))].join(", ") || "미분류"}</span>
         <span>핵심 개념: {core.map((c) => c?.name ?? "?").join(", ") || "미분석"}</span>
-        <span>난이도: {q.difficulty ? `${DIFFICULTY_LABEL[q.difficulty]}${q.difficultySource === "ai_estimated" ? " (AI 추정)" : ""}` : "—"}</span>
+        <span>난이도: {q.difficulty ? `${DIFFICULTY_LABEL[q.difficulty]}${q.difficultySource === "ai_estimated" ? " (AI 추정)" : q.difficultySource === "user_estimated" ? " (사용자 판단)" : ""}` : "미지정"}</span>
         <span>정답: {q.originalAnswer ?? "미확인"}</span>
         {pre.length > 0 && <span>선행 문항: 원본 {pre.join(", ")}번</span>}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button className="text-xs font-semibold text-slate-600 underline" onClick={() => setOpen(!open)}>
-          추출 판단 근거 {open ? "접기" : `보기 (${result.reasons.length})`}
-        </button>
+        <div className="flex gap-3">
+          <button className="text-xs font-semibold text-slate-600 underline" onClick={() => setOpen(!open)}>
+            추출 판단 근거 {open ? "접기" : `보기 (${result.reasons.length})`}
+          </button>
+          <button className="text-xs font-semibold text-slate-600 underline" onClick={() => setSimilar(!similar)}>유사 기출</button>
+          <button className="text-xs font-semibold text-slate-600 underline" disabled={user.wrongAnswers.some((w) => w.questionId === q.id)}
+            onClick={() => update((d) => ({ ...d, wrongAnswers: [...d.wrongAnswers, { questionId: q.id, reason: "", log: [], state: "todo", createdAt: new Date().toISOString() }] }))}>
+            {user.wrongAnswers.some((w) => w.questionId === q.id) ? "오답 노트에 있음" : "오답 노트에 추가"}
+          </button>
+        </div>
         <div className="flex gap-2">
-          <button className="btn-ghost" disabled title="2단계에서 원본 시험지 뷰어 연결">원본 시험지 확인</button>
+          {paper.isSample ? (
+            <button className="btn-ghost" disabled title="예시 데이터에는 원본 시험지가 없습니다">원본 시험지 확인</button>
+          ) : (
+            <Link className="btn-ghost" href={`/review?paper=${paper.id}`}>원본 시험지 확인</Link>
+          )}
           <button className={inWorkbook ? "btn-ghost" : "btn-primary"} disabled={!addable} onClick={onToggle}>
             {inWorkbook ? "문제집에서 빼기" : result.status === "partial" ? "확인 후 추가" : "문제집에 추가"}
           </button>
         </div>
       </div>
+      {similar && <SimilarList ds={ds} qid={q.id} />}
       {open && (
         <ul className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs">
           {result.reasons.map((r, i) => (
@@ -161,5 +163,24 @@ function QuestionCard({ result, inWorkbook, onToggle }: { result: MatchResult; i
         </ul>
       )}
     </article>
+  );
+}
+
+function SimilarList({ ds, qid }: { ds: Dataset; qid: string }) {
+  const q = ds.questions.find((x) => x.id === qid)!;
+  const hits = similarQuestions(ds, q);
+  if (!hits.length) return <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">같은 작품·개념을 쓰는 다른 실제 기출문제가 없습니다.</p>;
+  return (
+    <ul className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs">
+      {hits.map((h) => {
+        const p = ds.papers.find((x) => x.id === h.question.examPaperId);
+        return (
+          <li key={h.question.id}>
+            <b>{ds.schools.find((s) => s.id === p?.schoolId)?.name ?? "학교 미확인"} {p?.year} 원본 {h.question.displayNumber ?? h.question.originalNumber}번</b>{" "}
+            <span className="text-slate-500">— {h.reasons.join(" · ")}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

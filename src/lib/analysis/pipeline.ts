@@ -1,0 +1,115 @@
+"use client";
+
+// 시험지 1장을 등록하고 분석하는 전체 흐름 (기획서 2장 1~7단계)
+// 업로드 → 중복 확인 → 전처리·텍스트 인식 → 구조 분석 → 정답표 연결 → 저장(검토 대기)
+
+import { idbSet } from "../idb";
+import { uid, type UserData } from "../userdata";
+import type { Curriculum, ExamPaper, ExamType, PaperPage, SchoolLevel, Subject } from "../types";
+import { extractText, ingestFile, sha256, type Progress } from "./ingest";
+import { analyzeLayout, parseAnswerSheet } from "./layout";
+
+export interface PaperMeta {
+  schoolName: string;
+  schoolLevel: SchoolLevel;
+  grade: number | null;
+  subject: Subject;
+  subSubject?: string;
+  year: number | null;
+  semester: 1 | 2 | null;
+  examType: ExamType | null;
+  curriculum: Curriculum | null;
+  source: string;
+  permission: ExamPaper["permission"];
+}
+
+export async function hashFile(file: File) {
+  return sha256(file);
+}
+
+export async function registerAndAnalyze(
+  file: File,
+  answerFile: File | null,
+  meta: PaperMeta,
+  user: UserData,
+  onProgress: Progress,
+): Promise<(d: UserData) => UserData> {
+  const hash = await sha256(file);
+  const paperId = `U${hash.slice(0, 10)}`;
+
+  // 원본 보존
+  await idbSet(`file:${paperId}:original`, file);
+  if (answerFile) await idbSet(`file:${paperId}:answers`, answerFile);
+
+  const pages = await ingestFile(file, onProgress);
+  const pageRecords: PaperPage[] = [];
+  for (const p of pages) {
+    const key = `file:${paperId}:page:${p.index}`;
+    await idbSet(key, p.image);
+    pageRecords.push({ paperId, index: p.index, width: p.width, height: p.height, imageKey: key, textSource: p.textSource, lines: p.lines, privacy: [], meanConfidence: p.meanConfidence });
+  }
+
+  onProgress("시험지 구조 분석 중", 0.95);
+  const result = analyzeLayout(
+    paperId,
+    pages.map((p) => ({ index: p.index, lines: p.lines, meanConfidence: p.meanConfidence })),
+    { concepts: user.concepts.filter((c) => c.subject === meta.subject), works: user.works.filter((w) => !w.subject || w.subject === meta.subject) },
+  );
+  for (const pr of pageRecords) pr.privacy = result.privacy[pr.index] ?? [];
+
+  // 정답표 — 확인된 것만 연결, 나머지는 미확인
+  const notes = [...result.paperNotes];
+  if (answerFile) {
+    onProgress("정답표 읽는 중", 0.97);
+    const text = await extractText(answerFile, () => undefined);
+    const answers = parseAnswerSheet(text);
+    let linked = 0;
+    for (const q of result.questions) {
+      const a = answers.get(q.originalNumber);
+      if (a && q.format === "multiple_choice") {
+        q.originalAnswer = a;
+        linked++;
+      }
+    }
+    notes.push(`정답표에서 ${linked}개 문항의 정답을 연결했습니다. 나머지는 '정답 미확인'으로 둡니다.`);
+  }
+  if (result.unknownWorkTitles.length) notes.push(`등록되지 않은 작품명이 있습니다: ${result.unknownWorkTitles.map((t) => `「${t}」`).join(", ")} (교육과정 관리에서 작품을 추가하면 연결됩니다)`);
+
+  const anyOcr = pages.some((p) => p.textSource === "ocr");
+  const paper: ExamPaper = {
+    id: paperId, schoolId: null, year: meta.year, grade: meta.grade, semester: meta.semester, examType: meta.examType,
+    subject: meta.subject, subSubject: meta.subSubject, curriculum: meta.curriculum, source: meta.source || "사용자 업로드",
+    permission: meta.permission, analysisStatus: "review_required", isSample: false, fileName: file.name, fileHash: hash,
+    pageCount: pages.length, hasAnswerSheet: !!answerFile,
+    analysisMethod: anyOcr ? "OCR(Tesseract) + 규칙 기반 구조 분석" : "PDF 텍스트 + 규칙 기반 구조 분석",
+    reviewNotes: notes, createdAt: new Date().toISOString(),
+  };
+  onProgress("저장 중", 0.99);
+
+  return (d) => {
+    const schools = [...d.schools];
+    if (meta.schoolName.trim()) {
+      let s = schools.find((x) => x.name === meta.schoolName.trim() && x.schoolLevel === meta.schoolLevel);
+      if (!s) {
+        s = { id: uid("SCH"), name: meta.schoolName.trim(), schoolLevel: meta.schoolLevel };
+        schools.push(s);
+      }
+      paper.schoolId = s.id;
+    }
+    return {
+      ...d,
+      schools,
+      papers: [...d.papers.filter((p) => p.id !== paperId), paper],
+      passages: [...d.passages.filter((p) => p.examPaperId !== paperId), ...result.passages],
+      materials: [...d.materials.filter((m) => m.examPaperId !== paperId), ...result.materials],
+      questions: [...d.questions.filter((q) => q.examPaperId !== paperId), ...result.questions],
+      pages: [...d.pages.filter((p) => p.paperId !== paperId), ...pageRecords],
+    };
+  };
+}
+
+/** 3-1 적용 일정에 따른 추정 (확정 아님) */
+export function suggestCurriculum(year: number | null, grade: number | null): Curriculum | null {
+  if (!year || !grade) return null;
+  return year >= 2025 && grade <= year - 2024 ? "2022" : "2015";
+}

@@ -65,7 +65,17 @@ create table concepts (
   name text not null,                -- 세부 개념
   school_level school_level not null,
   grade smallint,
-  level_note text                    -- 학습 수준
+  level_note text,                   -- 학습 수준
+  keywords text[] not null default '{}'  -- 문항 텍스트에서 개념 후보를 찾을 때 쓰는 단어
+);
+
+create table works (
+  id uuid primary key default gen_random_uuid(),
+  subject subject,
+  kind text,                         -- literature / textbook / external
+  title text not null,
+  author text,
+  aliases text[] not null default '{}'
 );
 
 create table concept_standards (
@@ -124,6 +134,7 @@ create table questions (
   id uuid primary key default gen_random_uuid(),
   exam_paper_id uuid not null references exam_papers(id) on delete cascade,
   original_number text not null,                  -- '12', '서술형 3', '서술형 3-(1)'
+  sort_number int,                                -- 정렬용 (서술형 n → 100+n)
   parent_question_id uuid references questions(id),  -- 서술형 하위 문항
   question_type text,
   format question_format,
@@ -141,12 +152,14 @@ create table passages (
   exam_paper_id uuid not null references exam_papers(id) on delete cascade,
   passage_type text not null,         -- literature / nonfiction / textbook / external ...
   label text,                         -- (가), (나)
+  work_id uuid references works(id),
   work_title text,
   author text,
   analysis_text text,
   is_common boolean not null default false,
   instruction_text text,              -- 원본 지시문 그대로, 예: [1~3] 다음 글을 읽고...
-  instruction_range int4range         -- 지시문이 적용되는 원본 번호 범위
+  instruction_range int4range,        -- 지시문이 적용되는 원본 번호 범위
+  instruction_region jsonb            -- 지시문 줄 위치
 );
 
 create table materials (
@@ -154,7 +167,22 @@ create table materials (
   exam_paper_id uuid not null references exam_papers(id) on delete cascade,
   material_type text not null,        -- 보기, 표, 그래프, 그림, 지도, 실험 자료, 수식, 공통 조건
   analysis_text text,
-  is_common boolean not null default false
+  is_common boolean not null default false,
+  embedded_in_question_id uuid        -- 문항 영역 안에 포함된 보기 (따로 출력하지 않음)
+);
+
+-- 페이지 이미지와 인식된 텍스트 줄 (원본 파일은 그대로 보존)
+create table paper_pages (
+  exam_paper_id uuid not null references exam_papers(id) on delete cascade,
+  page_number int not null,
+  width int not null,
+  height int not null,
+  image_path text not null,
+  text_source text not null,          -- pdf-text / ocr
+  lines jsonb not null default '[]',  -- [{text,x,y,w,h,conf}]
+  privacy_regions jsonb not null default '[]',  -- 이름·학번 등 가릴 영역
+  mean_confidence real,
+  primary key (exam_paper_id, page_number)
 );
 
 create table question_references (

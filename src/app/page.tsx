@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { useStore, defaultRange } from "@/lib/store";
-import { getDataset } from "@/lib/data";
+import { useData } from "@/lib/userdata";
 import { searchQuestions } from "@/lib/matching";
 import { SUBJECTS, subjectMeta, examTypeLabel } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
@@ -20,8 +20,9 @@ function daysUntil(date?: string) {
 
 export default function Home() {
   const router = useRouter();
-  const { range, setRange, papers, workbook, ready } = useStore();
-  const ds = getDataset();
+  const { range, setRange, workbook, ready } = useStore();
+  const { dataset: ds, user, update } = useData();
+  const papers = user.papers;
   const summary = useMemo(() => searchQuestions(ds, range), [ds, range]);
   const dday = ready ? daysUntil(range.examDate) : null;
   const hasRange = range.base.conceptIds.length + range.base.workIds.length + range.additional.conceptIds.length > 0;
@@ -42,8 +43,8 @@ export default function Home() {
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="준비 중인 시험" value={ready ? `${subjectMeta(range.subject).label} · ${examTypeLabel(range.examType)}` : "—"} small />
           <Stat label="시험일까지" value={dday == null ? "미설정" : dday >= 0 ? `D-${dday}` : `D+${-dday}`} />
-          <Stat label="등록된 기출 (내 업로드)" value={`${papers.length}건`} hint="AI 분석 전" />
-          <Stat label="추출된 문항 (예시)" value={hasRange ? `${summary.counts.in_range}개` : "범위 미설정"} />
+          <Stat label="등록된 기출 (내 업로드)" value={`${papers.length}건`} hint={`문항 ${user.questions.length}개`} />
+          <Stat label="범위 내 추출 문항" value={hasRange ? `${summary.counts.in_range}개` : "범위 미설정"} hint={user.showSamples ? "예시 포함" : undefined} />
         </div>
       </section>
 
@@ -64,12 +65,14 @@ export default function Home() {
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Menu href="/papers/new" title="기출문제 등록" desc="PDF·이미지 시험지 업로드" />
+        <Menu href="/papers" title="기출문제 등록" desc="PDF·이미지 업로드 → 자동 분석 → 검토" />
         <Menu href="/range" title="시험 범위 설정" desc="기본 · 추가 · 제외 범위" />
         <Menu href="/search" title="맞춤 기출문제 검색" desc="범위 내 문항과 판단 근거" />
         <Menu href="/workbook" title="나의 문제집" desc={`${workbook.length}문항 선택됨`} />
-        <Menu title="출제 경향 분석" desc="6단계에서 제공" disabled />
-        <Menu title="실전 모의고사 · 오답 노트" desc="6단계에서 제공" disabled />
+        <Menu href="/trends" title="출제 경향 분석" desc="학교별 단원·개념·유형 통계" />
+        <Menu href="/mock" title="실전 모의고사" desc="실제 기출문제만 조합" />
+        <Menu href="/wrong" title="오답 노트" desc={`${user.wrongAnswers.length}문항`} />
+        <Menu href="/curriculum" title="교육과정 관리" desc="개념·작품·성취기준·대응표·교과서" />
       </section>
 
       {hasRange && (
@@ -83,6 +86,9 @@ export default function Home() {
       )}
 
       <SampleNotice />
+      {!user.showSamples && (
+        <button className="text-xs text-slate-500 underline" onClick={() => update((d) => ({ ...d, showSamples: true }))}>예시 데이터 다시 보기</button>
+      )}
     </div>
   );
 }

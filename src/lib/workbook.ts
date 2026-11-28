@@ -69,7 +69,7 @@ export function assembleWorkbook(ds: Dataset, orderedIds: string[]): AssembledWo
           issues.push({ questionId: id, text: `필수 자료(${ref.targetId})가 누락되어 출력하지 않았습니다.` });
           continue;
         }
-        if (!m.isCommon) continue; // 개별 보기는 문항 뒤에
+        if (!m.isCommon || m.embeddedInQuestionId) continue; // 개별 보기는 문항 뒤에, 문항 영역 안 보기는 따로 출력하지 않음
         if (emitted.has(m.id) || pendingIds.includes(m.id)) continue;
         pendingIds.push(m.id);
         pending.push({ kind: "material", material: m, note: subsetNote(ds, m.id, undefined, included) });
@@ -85,7 +85,7 @@ export function assembleWorkbook(ds: Dataset, orderedIds: string[]): AssembledWo
     // 개별 보기·자료는 해당 문항에만
     for (const ref of q.references.filter((r) => r.required && r.targetType === "material")) {
       const m = ds.materials.find((x) => x.id === ref.targetId);
-      if (m && !m.isCommon && !emitted.has(m.id)) {
+      if (m && !m.isCommon && !m.embeddedInQuestionId && !emitted.has(m.id)) {
         emitted.add(m.id);
         blocks.push({ kind: "material", material: m });
       }
