@@ -44,7 +44,7 @@ function Papers() {
   const [defaults, setDefaults] = useState<RowMeta>({
     schoolName: "", schoolLevel: "middle", grade: "1", subject: "korean", year: String(thisYear), semester: "1", examType: "midterm_1", curriculum: "auto",
   });
-  const [common, setCommon] = useState({ source: "", permission: "private_owner" as ExamPaper["permission"], rights: false });
+  const [common, setCommon] = useState({ source: "", permission: "private_owner" as ExamPaper["permission"], rights: false, ocrMode: "auto" as "auto" | "always" });
   const [rows, setRows] = useState<Row[]>([]);
   const [answers, setAnswers] = useState<File[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -140,6 +140,7 @@ function Papers() {
           },
           userRef.current,
           (msg, ratio) => patchRow(r.id, { msg, ratio }),
+          { ocrMode: common.ocrMode },
         );
         update(apply);
         known.set(hash, r.file.name);
@@ -179,7 +180,14 @@ function Papers() {
           <p className="text-xs text-slate-500">새로 넣는 파일에 먼저 채워지는 값입니다. 파일 이름에 학교·연도·학기·중간/기말·학년·과목이 있으면 그 값으로 자동으로 채우고(<span className="rounded bg-sky-100 px-1">파란 칸</span>), 아래 표에서 파일마다 고칠 수 있습니다.</p>
         </div>
         <MetaFields meta={defaults} onChange={(f) => setDefaults({ ...defaults, ...f })} thisYear={thisYear} />
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="label">글자 읽기 방식</label>
+            <select className="field" value={common.ocrMode} onChange={(e) => setCommon({ ...common, ocrMode: e.target.value as "auto" | "always" })}>
+              <option value="auto">자동 (권장) — PDF 글자 정보가 정상이면 그대로, 깨졌거나 스캔본이면 OCR</option>
+              <option value="always">모든 쪽 정밀 OCR — 느리지만 PDF 글자 정보를 믿기 어려울 때</option>
+            </select>
+          </div>
           <div>
             <label className="label">원본 출처 (모든 파일)</label>
             <input className="field" value={common.source} onChange={(e) => setCommon({ ...common, source: e.target.value })} placeholder="예: 본인 보유 시험지, ○○ 선생님 제공" />

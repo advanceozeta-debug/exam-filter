@@ -36,7 +36,7 @@ interface PLine extends OcrLine {
 }
 
 const RE_RANGE = /^\s*[\[［(]\s*(\d{1,2})\s*[~∼～〜\-–—]\s*(\d{1,2})\s*[\]］)]/;
-const RE_Q = /^\s*(\d{1,2})\s*[.．。)]\s*(?=\S)/;
+const RE_Q = /^\s*(\d{1,2})\s*([.．。)])\s*(?=\S)/;
 const RE_ESSAY = /^\s*[\[<〈(［]?\s*서\s*술\s*형\s*(\d{1,2})\s*[\]>〉)］.]?/;
 const RE_LOOSE_INSTR = /^\s*다음\s*(글|자료|그래프|표|그림|실험|대화|\(가\))[^.?]*(물음에\s*답|답하시오)/;
 // <보기> 표시: 괄호 모양이 여러 가지이고 OCR이 괄호를 다른 글자로 읽는 경우도 있다
@@ -150,7 +150,13 @@ export function analyzeLayout(
     if (q) {
       const n = Number(q[1]);
       // 번호가 앞 번호 다음이거나 크게 벗어나지 않을 때만 새 문항으로 인정 (본문 속 '3. ' 같은 오인 방지)
-      const plausible = n >= 1 && n <= 60 && n >= expected - 1 && n <= expected + 3;
+      let plausible = n >= 1 && n <= 60 && n >= expected - 1 && n <= expected + 3;
+      // '3)'은 OCR이 선택지 ③을 잘못 읽은 경우가 많다: 바로 다음 번호이고 선택지 흔적이 없을 때만 문항으로 본다
+      if (q[2] === ")") {
+        const rest = t.slice(q[0].length);
+        const choiceLike = /[@®©①②③④⑤]|\(\d\)|\s\d\)\s/.test(rest) || (cur.kind === "question" && /[①②③@®©]|\d\)/.test(cur.lines.map((x) => x.text).join(" ")) && n <= 5);
+        plausible = plausible && n === expected && !choiceLike;
+      }
       const inPassageHead = cur.kind === "passage" && cur.lines.length <= 1;
       if (plausible && !inPassageHead) {
         blocks.push({ kind: "question", lines: [l], number: n, label: `${n}`, essay: false });
@@ -206,7 +212,8 @@ export function analyzeLayout(
 
   blocks.forEach((b, bi) => {
     if (b.kind === "header") return;
-    const text = b.lines.map((l) => l.text).join("\n");
+    let text = b.lines.map((l) => l.text).join("\n");
+    if (b.kind === "question" && !RE_CHOICE.test(text)) text = restoreChoiceMarks(text);
     const lowConf = b.lines.some((l) => l.conf != null && l.conf < 60);
 
     if (b.kind === "passage") {
@@ -274,7 +281,7 @@ export function analyzeLayout(
     }
 
     // 선택지 확인
-    const isMC = RE_CHOICE.test(text) && !b.essay;
+    const isMC = looksLikeChoices(text) && !b.essay;
     if (isMC) {
       const missing = ["①", "②", "③", "④"].filter((c) => !text.includes(c));
       if (missing.length) notes.push(`선택지 ${missing.join("")}를 인식하지 못했습니다. 누락 여부를 확인해 주세요.`);
@@ -473,4 +480,25 @@ export function findBogiBoxes(lines: PLine[], hLinesOf: (page: number) => HLine[
 function overlap(h: HLine, x0: number, x1: number) {
   const o = Math.min(h.x1, x1) - Math.max(h.x0, x0);
   return o / Math.max(0.001, x1 - x0);
+}
+
+/** 선택지가 있는지: ①~⑤, 또는 OCR이 원문자를 (1)·@·® 등으로 읽은 흔적이 차례로 여럿 있을 때 */
+export function looksLikeChoices(text: string) {
+  if (RE_CHOICE.test(text)) return true;
+  const paren = new Set([...text.matchAll(/\(([1-5])\)/g)].map((m) => m[1]));
+  if (paren.size >= 4) return true;
+  return (text.match(/(^|\s)[@®©]\s?\S/gm) ?? []).length >= 3;
+}
+
+const CHOICE_TOKEN = /(^|\s)(0\)|O\)|\(?[1-5]\)|@\)?|®|©|◎)(?=\s?\S)/g;
+const CIRCLED = ["①", "②", "③", "④", "⑤"];
+/**
+ * OCR은 원문자 ①~⑤를 '0)', '(2)', '@', '®' 등으로 자주 잘못 읽는다.
+ * 문항 안에 이런 표시가 3개 이상 차례로 나오면 분석용 텍스트에서만 ①~⑤로 바꾼다 (원본 이미지는 그대로).
+ */
+export function restoreChoiceMarks(text: string): string {
+  const hits = [...text.matchAll(CHOICE_TOKEN)];
+  if (hits.length < 3 || hits.length > 6) return text;
+  let k = 0;
+  return text.replace(CHOICE_TOKEN, (_m, pre) => `${pre}${CIRCLED[Math.min(4, k++)]} `);
 }

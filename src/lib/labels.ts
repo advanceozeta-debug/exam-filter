@@ -15,6 +15,10 @@ export const EXAM_TYPES: { id: ExamType; label: string }[] = [
   { id: "midterm_2", label: "2학기 중간고사" },
   { id: "final_2", label: "2학기 기말고사" },
   { id: "other", label: "기타 시험" },
+  { id: "hakpyeong", label: "전국연합학력평가 (외부)" },
+  { id: "mopyeong", label: "수능 모의평가 (외부)" },
+  { id: "suneung", label: "대학수학능력시험 (외부)" },
+  { id: "achievement", label: "학업성취도평가 (외부)" },
 ];
 export const examTypeLabel = (t: ExamType | null) => EXAM_TYPES.find((x) => x.id === t)?.label ?? "미확인";
 

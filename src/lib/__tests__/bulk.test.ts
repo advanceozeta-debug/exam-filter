@@ -21,3 +21,11 @@ describe("정답표 짝짓기", () => {
     expect([...m.values()]).not.toContain("답지.png");
   });
 });
+
+describe("외부 기출 파일 이름", () => {
+  it("모의평가·학력평가·수능", () => {
+    expect(guessMeta("2025학년도 6월 모의평가 국어.pdf")).toMatchObject({ examType: "mopyeong", schoolLevel: "high", grade: 3, subject: "korean", year: 2025 });
+    expect(guessMeta("2024 3월 학력평가 고1 수학.pdf")).toMatchObject({ examType: "hakpyeong", schoolLevel: "high", grade: 1, subject: "math" });
+    expect(guessMeta("2026 수능 영어 정답.pdf")).toMatchObject({ examType: "suneung", subject: "english" });
+  });
+});

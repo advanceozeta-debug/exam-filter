@@ -6,7 +6,8 @@
 import { idbSet } from "../idb";
 import { uid, type UserData } from "../userdata";
 import type { Curriculum, ExamPaper, ExamType, PaperPage, SchoolLevel, Subject } from "../types";
-import { extractText, ingestFile, sha256, type Progress } from "./ingest";
+import { extractText, ingestFile, sha256, type IngestOptions, type Progress } from "./ingest";
+import { idbGet } from "../idb";
 import { analyzeLayout, parseAnswerSheet } from "./layout";
 
 export interface PaperMeta {
@@ -33,6 +34,7 @@ export async function registerAndAnalyze(
   meta: PaperMeta,
   user: UserData,
   onProgress: Progress,
+  opts: IngestOptions = {},
 ): Promise<(d: UserData) => UserData> {
   const hash = await sha256(file);
   const paperId = `U${hash.slice(0, 10)}`;
@@ -41,7 +43,7 @@ export async function registerAndAnalyze(
   await idbSet(`file:${paperId}:original`, file);
   if (answerFile) await idbSet(`file:${paperId}:answers`, answerFile);
 
-  const pages = await ingestFile(file, onProgress);
+  const pages = await ingestFile(file, onProgress, opts);
   const pageRecords: PaperPage[] = [];
   for (const p of pages) {
     const key = `file:${paperId}:page:${p.index}`;
@@ -159,4 +161,28 @@ export async function reanalyzePaper(paperId: string, user: UserData): Promise<(
       return w ? { ...p, hLines: w.hLines, privacy: p.privacy.length ? p.privacy : result.privacy[p.index] ?? [] } : p;
     }),
   });
+}
+
+/**
+ * 보관된 원본 파일을 정밀 OCR(고해상도·이진화·단별 인식·기울기 보정)로 다시 읽고 다시 분석한다.
+ * 페이지 이미지도 새로 만든다 (기울기 보정이 반영되도록).
+ */
+export async function reOcrPaper(paperId: string, user: UserData, onProgress: Progress): Promise<(d: UserData) => UserData> {
+  const file = await idbGet<File>(`file:${paperId}:original`);
+  if (!file) throw new Error("원본 파일이 이 브라우저에 없습니다. (백업에서 불러온 시험지는 원본이 없을 수 있습니다)");
+  const pages = await ingestFile(file, onProgress, { ocrMode: "always" });
+  const pageRecords: PaperPage[] = [];
+  for (const p of pages) {
+    const key = `file:${paperId}:page:${p.index}`;
+    await idbSet(key, p.image);
+    pageRecords.push({ paperId, index: p.index, width: p.width, height: p.height, imageKey: key, textSource: p.textSource, lines: p.lines, privacy: [], meanConfidence: p.meanConfidence, hLines: p.hLines });
+  }
+  const { clearPageCache } = await import("../crop");
+  clearPageCache(`file:${paperId}:`);
+  const tmpUser: UserData = { ...user, pages: [...user.pages.filter((p) => p.paperId !== paperId), ...pageRecords] };
+  const apply = await reanalyzePaper(paperId, tmpUser);
+  return (d) => {
+    const next = apply({ ...d, pages: [...d.pages.filter((p) => p.paperId !== paperId), ...pageRecords] });
+    return { ...next, papers: next.papers.map((p) => (p.id === paperId ? { ...p, analysisMethod: "정밀 OCR(고해상도·이진화·단별 인식·기울기 보정) + 규칙 기반 구조 분석" } : p)) };
+  };
 }

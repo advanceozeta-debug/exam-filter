@@ -142,3 +142,13 @@ describe("유사 기출 (14-2)", () => {
     expect(k[0].reasons.join()).toContain("같은 작품");
   });
 });
+
+describe("외부 기출 검색 조건", () => {
+  it("외부 기출 포함을 켜야 학력평가 문항이 검색된다", () => {
+    const ds2 = { ...ds, papers: ds.papers.map((p) => (p.id === "EX-M2" ? { ...p, examType: "hakpyeong" as const, schoolId: null } : p)) };
+    const off = searchQuestions(ds2, mathRange).results.map((r) => r.questionId);
+    const on = searchQuestions(ds2, { ...mathRange, options: { ...baseOptions, includeNational: true } }).results.map((r) => r.questionId);
+    expect(off).not.toContain("EX-M2-Q5");
+    expect(on).toContain("EX-M2-Q5");
+  });
+});

@@ -7,7 +7,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useData, uid, type UserData } from "@/lib/userdata";
 import { pageObjectUrl } from "@/lib/crop";
-import { reanalyzePaper } from "@/lib/analysis/pipeline";
+import { reanalyzePaper, reOcrPaper } from "@/lib/analysis/pipeline";
 import { EXAM_TYPES, subjectMeta, DIFFICULTY_LABEL } from "@/lib/labels";
 import type { Difficulty, ExamType, Material, Passage, Question, SourceRegion } from "@/lib/types";
 
@@ -39,6 +39,9 @@ function Review() {
   const [pageIdx, setPageIdx] = useState(1);
   const [sel, setSel] = useState<Sel>(null);
   const [drawing, setDrawing] = useState(false);
+  const [mode, setMode] = useState<"regions" | "text">("regions");
+  const [hoverLine, setHoverLine] = useState<number | null>(null);
+  const [ocrProgress, setOcrProgress] = useState<string | null>(null);
 
   if (!ready) return null;
   if (!paper) {
@@ -143,6 +146,17 @@ function Review() {
               alert(`다시 분석하지 못했습니다: ${e instanceof Error ? e.message : e}`);
             }
           }}>자동 분석 다시 하기</button>
+          <button className="btn-ghost" disabled={!!ocrProgress} onClick={async () => {
+            if (!confirm("원본 파일을 정밀 OCR(고해상도·흑백 보정·단별 인식·기울기 보정)로 다시 읽을까요? 시간이 조금 걸리고, 직접 고친 영역·연결·개념은 사라집니다. (정답은 유지)")) return;
+            try {
+              setOcrProgress("시작");
+              update(await reOcrPaper(paperId, user, (m, r) => setOcrProgress(`${m} (${Math.round(r * 100)}%)`)));
+              setSel(null);
+            } catch (e) {
+              alert(`다시 읽지 못했습니다: ${e instanceof Error ? e.message : e}`);
+            }
+            setOcrProgress(null);
+          }}>{ocrProgress ? `정밀 OCR 중… ${ocrProgress}` : "정밀 OCR로 다시 읽기"}</button>
           <span className="text-slate-500">{unverifiable > 0 && `개념 또는 영역이 없는 ${unverifiable}문항은 제외됩니다`}</span>
           <button className="btn-primary" onClick={verifyAll}>개념이 지정된 문항 모두 확인 완료</button>
         </div>
@@ -179,7 +193,9 @@ function Review() {
               pageIndex={page.index}
               drawing={drawing}
               onDraw={addRegion}
-              boxes={[
+              textLines={mode === "text" ? page.lines : undefined}
+              hoverLine={hoverLine}
+              boxes={mode === "text" ? [] : [
                 ...passages.flatMap((p) => p.regions.filter((r) => r.page === page.index).map((r, i) => ({ r, key: `p${p.id}${i}`, color: p.instructionText && !p.instructionRange ? COLORS.review : COLORS.passage, sel: { kind: "passage" as const, id: p.id }, label: p.instructionRange ? `지문 [${p.instructionRange.join("~")}]` : "지문" }))),
                 ...passages.filter((p) => p.instructionRegion?.page === page.index).map((p) => ({ r: p.instructionRegion!, key: `i${p.id}`, color: COLORS.instruction, sel: { kind: "passage" as const, id: p.id }, label: "" })),
                 ...questions.flatMap((q) => q.regions.filter((r) => r.page === page.index).map((r, i) => ({ r, key: `q${q.id}${i}`, color: q.analysisStatus === "verified" ? COLORS.question : COLORS.review, sel: { kind: "question" as const, id: q.id }, label: `${q.displayNumber ?? q.originalNumber}번` }))),
@@ -207,6 +223,25 @@ function Review() {
 
         {/* 목록 + 편집 */}
         <section className="space-y-3">
+          <div className="flex gap-1">
+            <button className={`btn ${mode === "regions" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`} onClick={() => setMode("regions")}>영역·연결 편집</button>
+            <button className={`btn ${mode === "text" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`} onClick={() => setMode("text")}>인식된 글자 ({page?.lines.length ?? 0}줄)</button>
+          </div>
+          {mode === "text" && page && (
+            <TextEditor
+              lines={page.lines}
+              source={page.textSource}
+              confidence={page.meanConfidence}
+              onHover={setHoverLine}
+              onChange={(lines) => patch((d) => ({ ...d, pages: d.pages.map((p) => (p.paperId === paperId && p.index === page.index ? { ...p, lines } : p)) }))}
+              onReanalyze={async () => {
+                if (!confirm("고친 글자로 구조를 다시 나눌까요? 직접 고친 영역·연결·개념은 사라집니다. (정답은 유지)")) return;
+                update(await reanalyzePaper(paperId, user));
+                setMode("regions");
+              }}
+            />
+          )}
+          {mode === "regions" && (<>
           <div className="card max-h-64 space-y-1 overflow-y-auto p-3 text-xs">
             {passages.map((p) => (
               <ListRow key={p.id} active={sel?.id === p.id} onClick={() => setSel({ kind: "passage", id: p.id })} color={COLORS.passage.stroke}
@@ -232,6 +267,7 @@ function Review() {
             </div>
           )}
           {!sel && <p className="text-sm text-slate-500">왼쪽 원본에서 상자를 누르거나 목록에서 항목을 골라 수정하세요.</p>}
+          </>)}
         </section>
       </div>
     </div>
@@ -250,8 +286,8 @@ function ListRow({ active, onClick, color, title, sub }: { active: boolean; onCl
   );
 }
 
-function PageCanvas({ imageKey, aspect, pageIndex, boxes, selected, onSelect, drawing, onDraw }: {
-  imageKey: string; aspect: number; pageIndex: number;
+function PageCanvas({ imageKey, aspect, pageIndex, boxes, selected, onSelect, drawing, onDraw, textLines, hoverLine }: {
+  imageKey: string; aspect: number; pageIndex: number; textLines?: { x: number; y: number; w: number; h: number; conf?: number }[]; hoverLine?: number | null;
   boxes: { r: SourceRegion; key: string; color: { stroke: string; fill: string }; sel: NonNullable<Sel>; label: string }[];
   selected: Sel; onSelect: (s: NonNullable<Sel>) => void; drawing: boolean; onDraw: (r: SourceRegion) => void;
 }) {
@@ -310,6 +346,11 @@ function PageCanvas({ imageKey, aspect, pageIndex, boxes, selected, onSelect, dr
             </g>
           );
         })}
+        {textLines?.map((l, i) => (
+          <rect key={`t${i}`} x={l.x * 1000} y={l.y * H} width={l.w * 1000} height={l.h * H}
+            fill={i === hoverLine ? "rgba(37,99,235,0.25)" : l.conf != null && l.conf < 70 ? "rgba(234,88,12,0.18)" : "rgba(100,116,139,0.06)"}
+            stroke={i === hoverLine ? "#2563eb" : l.conf != null && l.conf < 70 ? "#ea580c" : "#94a3b8"} strokeWidth={i === hoverLine ? 3 : 1} />
+        ))}
         {drag && <rect x={Math.min(drag.x0, drag.x1) * 1000} y={Math.min(drag.y0, drag.y1) * H} width={Math.abs(drag.x1 - drag.x0) * 1000} height={Math.abs(drag.y1 - drag.y0) * H} fill="rgba(16,185,129,0.15)" stroke="#059669" strokeWidth={3} />}
       </svg>
     </div>
@@ -600,3 +641,38 @@ function PaperMetaEditor({ paperId }: { paperId: string }) {
     </div>
   );
 }
+
+function TextEditor({ lines, source, confidence, onHover, onChange, onReanalyze }: {
+  lines: { text: string; x: number; y: number; w: number; h: number; conf?: number }[];
+  source: "pdf-text" | "ocr"; confidence?: number;
+  onHover: (i: number | null) => void; onChange: (l: TextEditorProps["lines"]) => void; onReanalyze: () => void;
+}) {
+  const [onlyLow, setOnlyLow] = useState(false);
+  const order = lines.map((l, i) => ({ l, i })).sort((a, b) => (a.l.x >= 0.47 ? 1 : 0) - (b.l.x >= 0.47 ? 1 : 0) || a.l.y - b.l.y);
+  const low = lines.filter((l) => l.conf != null && l.conf < 70).length;
+  return (
+    <div className="card space-y-2 p-3 text-xs">
+      <p className="text-slate-600">
+        {source === "ocr" ? `OCR로 읽은 글자 · 평균 신뢰도 ${confidence != null ? Math.round(confidence) : "?"}% · 신뢰도 낮은 줄 ${low}개 (주황)` : "PDF에 들어 있는 글자 정보 (OCR 아님)"}
+        <br />원본과 다른 글자를 고친 뒤 &lsquo;고친 글자로 다시 분석&rsquo;을 누르세요. 글자는 검색·분석에만 쓰이고 문제집에는 원본 이미지가 들어갑니다.
+      </p>
+      {source === "ocr" && (
+        <label className="flex items-center gap-1"><input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> 신뢰도 낮은 줄만 보기</label>
+      )}
+      <div className="max-h-[60vh] space-y-1 overflow-y-auto">
+        {order.filter(({ l }) => !onlyLow || (l.conf != null && l.conf < 70)).map(({ l, i }) => (
+          <div key={i} className="flex items-center gap-1" onMouseEnter={() => onHover(i)} onMouseLeave={() => onHover(null)}>
+            <span className={`w-8 shrink-0 text-right ${l.conf != null && l.conf < 70 ? "font-bold text-orange-600" : "text-slate-400"}`}>{l.conf != null ? Math.round(l.conf) : ""}</span>
+            <input className={`field px-2 py-1 text-xs ${l.conf != null && l.conf < 70 ? "border-orange-300 bg-orange-50" : ""}`} value={l.text}
+              onFocus={() => onHover(i)}
+              onChange={(e) => onChange(lines.map((x, j) => (j === i ? { ...x, text: e.target.value, conf: 100 } : x)))} />
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-end">
+        <button className="btn-primary" onClick={onReanalyze}>고친 글자로 다시 분석</button>
+      </div>
+    </div>
+  );
+}
+type TextEditorProps = { lines: { text: string; x: number; y: number; w: number; h: number; conf?: number }[] };

@@ -167,3 +167,19 @@ describe("가로선 찾기", () => {
     expect(h[0].y).toBeCloseTo(0.4);
   });
 });
+
+describe("OCR이 선택지를 '3)'으로 읽은 경우", () => {
+  it("새 문항으로 오인하지 않는다", () => {
+    const L2 = (text: string, y: number): OcrLine => ({ text, x: 0.06, y, w: 0.8, h: 0.015 });
+    const r2 = analyzeLayout("O", [{ index: 1, lines: [L2("1. 주제로 적절한 것은?", 0.1), L2("0) 기다림 (2) 그리움", 0.13), L2("3) 분노 ® 체념", 0.16), L2("2. 다음 중 옳은 것은?", 0.3), L2("① 가 ② 나 ③ 다", 0.33)] }]);
+    expect(r2.questions.map((q) => q.displayNumber)).toEqual(["1", "2"]);
+  });
+});
+
+import { restoreChoiceMarks } from "../analysis/layout";
+describe("원문자 복원 (분석용 텍스트)", () => {
+  it("OCR이 잘못 읽은 선택지 표시를 차례로 ①~⑤로", () => {
+    expect(restoreChoiceMarks("4. 기울기는? 0)1 (2)2 (3)3 @4 ®5")).toBe("4. 기울기는? ① 1 ② 2 ③ 3 ④ 4 ⑤ 5");
+    expect(restoreChoiceMarks("서술형 (1) 답")).toBe("서술형 (1) 답");
+  });
+});

@@ -2,6 +2,7 @@
 // 순수 함수로만 구성한다. AI 분석 결과(문항·개념·연결 관계)를 입력으로 받아
 // 각 문항을 범위 내 / 일부 포함 / 범위 외 / 확인 필요 로 분류하고 판단 근거를 남긴다.
 
+import { NATIONAL_EXAM_TYPES } from "./types";
 import type {
   Compatibility,
   Dataset,
@@ -41,7 +42,10 @@ export function passesSearchOptions(q: Question, paper: ExamPaper, range: ExamRa
   const o = range.options;
   if (paper.subject !== range.subject) return false;
   if (paper.curriculum === "2015" && !o.include2015) return false;
-  if (range.schoolId) {
+  // 외부 기출(학력평가·모의평가·수능)은 학교와 상관없이 '외부 기출 포함'을 켰을 때만
+  if (paper.examType && NATIONAL_EXAM_TYPES.includes(paper.examType)) {
+    if (!o.includeNational) return false;
+  } else if (range.schoolId) {
     const same = paper.schoolId === range.schoolId;
     if (o.sameSchoolOnly && !same) return false;
     if (!same && !o.includeOtherSchools) return false;

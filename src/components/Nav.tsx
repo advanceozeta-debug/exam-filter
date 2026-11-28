@@ -7,6 +7,7 @@ import { useStore } from "@/lib/store";
 const LINKS = [
   { href: "/", label: "홈" },
   { href: "/papers", label: "기출문제 등록" },
+  { href: "/external", label: "외부 기출" },
   { href: "/range", label: "시험 범위" },
   { href: "/search", label: "맞춤 검색" },
   { href: "/workbook", label: "나의 문제집" },

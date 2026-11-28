@@ -199,6 +199,7 @@ export default function RangePage() {
           <Check label="동일 학교 기출문제만" checked={opt.sameSchoolOnly} onChange={(v) => setOpt({ sameSchoolOnly: v, includeOtherSchools: v ? false : opt.includeOtherSchools })} />
           <Check label="다른 학교 기출문제 포함" checked={opt.includeOtherSchools} onChange={(v) => setOpt({ includeOtherSchools: v, sameSchoolOnly: v ? false : opt.sameSchoolOnly })} />
           <Check label="동일 개념을 활용한 외부 지문 문제 포함" checked={opt.allowExternalPassages} onChange={(v) => setOpt({ allowExternalPassages: v })} />
+          <Check label="외부 기출 포함 (전국연합학력평가·모의평가·수능 등)" checked={!!opt.includeNational} onChange={(v) => setOpt({ includeNational: v })} />
         </div>
         <div className="grid gap-3 sm:grid-cols-4">
           <div>

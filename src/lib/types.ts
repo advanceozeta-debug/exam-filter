@@ -3,7 +3,9 @@
 export type Subject = "korean" | "english" | "math" | "social" | "science";
 export type SchoolLevel = "middle" | "high";
 export type Curriculum = "2015" | "2022";
-export type ExamType = "midterm_1" | "final_1" | "midterm_2" | "final_2" | "other";
+export type ExamType = "midterm_1" | "final_1" | "midterm_2" | "final_2" | "other" | "hakpyeong" | "mopyeong" | "suneung" | "achievement";
+/** 학교 내신 시험인지, 전국 단위 외부 시험(학력평가·모의평가·수능·학업성취도평가)인지 */
+export const NATIONAL_EXAM_TYPES: ExamType[] = ["hakpyeong", "mopyeong", "suneung", "achievement"];
 export type AnalysisStatus = "pending" | "analyzing" | "analyzed" | "review_required" | "verified" | "failed";
 export type ReviewStatus = "unreviewed" | "confirmed" | "needs_review" | "corrected";
 export type Compatibility = "compatible" | "partial" | "incompatible" | "review_required";
@@ -220,6 +222,7 @@ export interface SearchOptions {
   difficulties: Difficulty[];
   desiredCount?: number;
   allowExternalPassages: boolean;
+  includeNational?: boolean; // 외부 기출(전국연합학력평가·모의평가·수능 등) 포함
 }
 
 export interface ExamRange {

@@ -32,9 +32,14 @@ export function guessMeta(fileName: string): GuessedMeta {
   if (y) g.year = Number(y[1]);
   const sem = name.match(/([12])\s*학기/);
   if (sem) g.semester = Number(sem[1]) as 1 | 2;
+  // 외부 시험: 학력평가·모의평가·수능·학업성취도평가
+  if (/학력\s*평가|학평|전국\s*연합/.test(name)) g.examType = "hakpyeong";
+  else if (/모의\s*평가|모평|평가원/.test(name)) g.examType = "mopyeong";
+  else if (/수능|수학\s*능력\s*시험/.test(name)) g.examType = "suneung";
+  else if (/학업\s*성취도/.test(name)) g.examType = "achievement";
   const mid = /중간/.test(name);
   const fin = /기말/.test(name);
-  if (mid || fin) {
+  if ((mid || fin) && !g.examType) {
     const s = g.semester ?? 1;
     g.examType = (mid ? `midterm_${s}` : `final_${s}`) as ExamType;
   }
@@ -45,6 +50,8 @@ export function guessMeta(fileName: string): GuessedMeta {
     g.schoolName = school[1] + (high ? (school[2].startsWith("여자") ? "여자고등학교" : "고등학교") : school[2].startsWith("여자") ? "여자중학교" : "중학교");
   }
   const gr = name.match(/([123])\s*학년/) ?? name.match(/(?:중|고)\s*([123])(?![\d학])/);
+  if (g.examType && ["hakpyeong", "mopyeong", "suneung"].includes(g.examType) && !g.schoolLevel) g.schoolLevel = "high";
+  if (g.examType === "mopyeong" || g.examType === "suneung") g.grade ??= 3;
   if (gr) g.grade = Number(gr[1]);
   for (const [re, s] of SUBJECT_WORDS) if (re.test(name)) {
     g.subject = s;

@@ -24,6 +24,7 @@ export const defaultRange = (subject: Subject = "korean"): ExamRange => ({
     formats: [],
     difficulties: [],
     allowExternalPassages: false,
+    includeNational: false,
   },
 });
 

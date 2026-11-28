@@ -19,6 +19,10 @@ export function loadPageBitmap(key: string): Promise<ImageBitmap | null> {
   return cache.get(key)!;
 }
 
+export function clearPageCache(prefix: string) {
+  for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k);
+}
+
 export async function pageObjectUrl(key: string): Promise<string | null> {
   const b = await idbGet<Blob>(key).catch(() => null);
   return b ? URL.createObjectURL(b) : null;
