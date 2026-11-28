@@ -46,13 +46,13 @@ export async function registerAndAnalyze(
   for (const p of pages) {
     const key = `file:${paperId}:page:${p.index}`;
     await idbSet(key, p.image);
-    pageRecords.push({ paperId, index: p.index, width: p.width, height: p.height, imageKey: key, textSource: p.textSource, lines: p.lines, privacy: [], meanConfidence: p.meanConfidence });
+    pageRecords.push({ paperId, index: p.index, width: p.width, height: p.height, imageKey: key, textSource: p.textSource, lines: p.lines, privacy: [], meanConfidence: p.meanConfidence, hLines: p.hLines });
   }
 
   onProgress("시험지 구조 분석 중", 0.95);
   const result = analyzeLayout(
     paperId,
-    pages.map((p) => ({ index: p.index, lines: p.lines, meanConfidence: p.meanConfidence })),
+    pages.map((p) => ({ index: p.index, lines: p.lines, meanConfidence: p.meanConfidence, hLines: p.hLines })),
     { concepts: user.concepts.filter((c) => c.subject === meta.subject), works: user.works.filter((w) => !w.subject || w.subject === meta.subject) },
   );
   for (const pr of pageRecords) pr.privacy = result.privacy[pr.index] ?? [];
@@ -112,4 +112,51 @@ export async function registerAndAnalyze(
 export function suggestCurriculum(year: number | null, grade: number | null): Curriculum | null {
   if (!year || !grade) return null;
   return year >= 2025 && grade <= year - 2024 ? "2022" : "2015";
+}
+
+/**
+ * 이미 등록한 시험지를 저장된 페이지(글자 위치·이미지)로 다시 자동 분석한다.
+ * 분석 규칙이 좋아졌을 때 쓰며, 검토 화면에서 직접 고친 내용은 사라진다.
+ */
+export async function reanalyzePaper(paperId: string, user: UserData): Promise<(d: UserData) => UserData> {
+  const { loadPageBitmap } = await import("../crop");
+  const { findHLines } = await import("./ingest");
+  const paper = user.papers.find((p) => p.id === paperId);
+  if (!paper) throw new Error("시험지를 찾을 수 없습니다.");
+  const pages = user.pages.filter((p) => p.paperId === paperId).sort((a, b) => a.index - b.index);
+  const withLines: (PaperPage & { hLines: NonNullable<PaperPage["hLines"]> })[] = [];
+  for (const p of pages) {
+    let hLines = p.hLines;
+    if (!hLines) {
+      const bmp = await loadPageBitmap(p.imageKey);
+      if (bmp) {
+        const c = document.createElement("canvas");
+        c.width = bmp.width;
+        c.height = bmp.height;
+        const ctx = c.getContext("2d")!;
+        ctx.drawImage(bmp, 0, 0);
+        hLines = findHLines(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+      }
+    }
+    withLines.push({ ...p, hLines: hLines ?? [] });
+  }
+  const result = analyzeLayout(
+    paperId,
+    withLines.map((p) => ({ index: p.index, lines: p.lines, meanConfidence: p.meanConfidence, hLines: p.hLines })),
+    { concepts: user.concepts.filter((c) => c.subject === paper.subject), works: user.works.filter((w) => !w.subject || w.subject === paper.subject) },
+  );
+  // 정답은 이전 결과에서 같은 번호로 옮긴다 (정답표 기준 값)
+  const oldAnswers = new Map(user.questions.filter((q) => q.examPaperId === paperId).map((q) => [q.originalNumber, q.originalAnswer]));
+  for (const q of result.questions) q.originalAnswer = oldAnswers.get(q.originalNumber) ?? null;
+  return (d) => ({
+    ...d,
+    papers: d.papers.map((p) => (p.id === paperId ? { ...p, analysisStatus: "review_required", reviewNotes: [...result.paperNotes, "자동 분석을 다시 실행했습니다."] } : p)),
+    passages: [...d.passages.filter((p) => p.examPaperId !== paperId), ...result.passages],
+    materials: [...d.materials.filter((m) => m.examPaperId !== paperId), ...result.materials],
+    questions: [...d.questions.filter((q) => q.examPaperId !== paperId), ...result.questions],
+    pages: d.pages.map((p) => {
+      const w = withLines.find((x) => x.paperId === p.paperId && x.index === p.index);
+      return w ? { ...p, hLines: w.hLines, privacy: p.privacy.length ? p.privacy : result.privacy[p.index] ?? [] } : p;
+    }),
+  });
 }

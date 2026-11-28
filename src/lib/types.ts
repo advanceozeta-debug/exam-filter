@@ -183,6 +183,7 @@ export interface PaperPage {
   lines: OcrLine[];
   privacy: SourceRegion[]; // 이름·학번 등 가릴 영역
   meanConfidence?: number;
+  hLines?: { y: number; x0: number; x1: number }[]; // 페이지 이미지의 가로선 (상자 테두리)
 }
 
 export interface WrongAnswer {

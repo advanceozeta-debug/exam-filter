@@ -7,6 +7,7 @@
 // 원본 파일은 수정하지 않고 그대로 보관한다.
 
 import type { OcrLine } from "../types";
+import type { HLine } from "./layout";
 
 export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const RENDER_WIDTH = 1400; // 렌더링 이미지 폭(px) — 문항 영역을 잘라 쓸 때의 화질
@@ -20,6 +21,7 @@ export interface IngestedPage {
   lines: OcrLine[];
   textSource: "pdf-text" | "ocr";
   meanConfidence?: number;
+  hLines: HLine[];
 }
 
 export type Progress = (msg: string, ratio: number) => void;
@@ -73,7 +75,7 @@ async function ingestPdf(file: File, onProgress: Progress): Promise<IngestedPage
       meanConfidence = r.confidence;
       textSource = "ocr";
     }
-    out.push({ index: i, width: canvas.width, height: canvas.height, image: await toBlob(canvas), lines, textSource, meanConfidence });
+    out.push({ index: i, width: canvas.width, height: canvas.height, image: await toBlob(canvas), lines, textSource, meanConfidence, hLines: detectHLines(canvas) });
   }
   await ocr?.done();
   onProgress("완료", 1);
@@ -97,7 +99,7 @@ async function ingestImage(file: File, onProgress: Progress): Promise<IngestedPa
   const r = await ocr.read(canvas);
   await ocr.done();
   onProgress("완료", 1);
-  return [{ index: 1, width: canvas.width, height: canvas.height, image: await toBlob(canvas), lines: r.lines, textSource: "ocr", meanConfidence: r.confidence }];
+  return [{ index: 1, width: canvas.width, height: canvas.height, image: await toBlob(canvas), lines: r.lines, textSource: "ocr", meanConfidence: r.confidence, hLines: detectHLines(canvas) }];
 }
 
 async function getOcr(onProgress: Progress) {
@@ -192,4 +194,54 @@ export async function extractText(file: File, onProgress: Progress): Promise<str
   return pages
     .map((p) => [...p.lines].sort((a, b) => a.y - b.y || a.x - b.x).map((l) => l.text).join("\n"))
     .join("\n");
+}
+
+/**
+ * 페이지 이미지에서 가로선(보기·자료 상자 테두리, 구분선)을 찾는다.
+ * 어두운 점이 가로로 길게(폭의 12% 이상) 이어진 줄을 모아 정규화 좌표로 돌려준다.
+ */
+export function detectHLines(canvas: HTMLCanvasElement): HLine[] {
+  const { width: W, height: H } = canvas;
+  const data = canvas.getContext("2d")!.getImageData(0, 0, W, H).data;
+  return findHLines(data, W, H);
+}
+
+export function findHLines(data: Uint8ClampedArray, W: number, H: number): HLine[] {
+  const minRun = Math.round(W * 0.12);
+  const raw: { y: number; x0: number; x1: number }[] = [];
+  for (let y = 0; y < H; y++) {
+    let runStart = -1;
+    let gap = 0;
+    const row = y * W * 4;
+    for (let x = 0; x <= W; x++) {
+      const i = row + x * 4;
+      const dark = x < W && data[i] + data[i + 1] + data[i + 2] < 3 * 150;
+      if (dark) {
+        if (runStart < 0) runStart = x;
+        gap = 0;
+      } else if (runStart >= 0) {
+        gap++;
+        // 점선·인쇄 끊김을 위해 짧은 틈은 허용
+        if (gap > 4 || x === W) {
+          const end = x - gap;
+          if (end - runStart >= minRun) raw.push({ y, x0: runStart, x1: end });
+          runStart = -1;
+          gap = 0;
+        }
+      }
+    }
+  }
+  // 굵은 선은 여러 줄로 잡히므로 가까운 것끼리 합친다
+  const merged: { y: number; x0: number; x1: number; n: number }[] = [];
+  for (const r of raw) {
+    const m = merged.find((g) => Math.abs(g.y - r.y) <= 3 && Math.min(g.x1, r.x1) - Math.max(g.x0, r.x0) > (r.x1 - r.x0) * 0.6);
+    if (m) {
+      m.y = (m.y * m.n + r.y) / (m.n + 1);
+      m.x0 = Math.min(m.x0, r.x0);
+      m.x1 = Math.max(m.x1, r.x1);
+      m.n++;
+    } else merged.push({ ...r, n: 1 });
+  }
+  // 글자가 빽빽한 줄(검은 칠)을 선으로 오인하지 않도록 너무 두꺼운 것은 뺀다
+  return merged.filter((m) => m.n <= 8).map((m) => ({ y: m.y / H, x0: m.x0 / W, x1: m.x1 / W }));
 }

@@ -7,6 +7,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useData, uid, type UserData } from "@/lib/userdata";
 import { pageObjectUrl } from "@/lib/crop";
+import { reanalyzePaper } from "@/lib/analysis/pipeline";
 import { EXAM_TYPES, subjectMeta, DIFFICULTY_LABEL } from "@/lib/labels";
 import type { Difficulty, ExamType, Material, Passage, Question, SourceRegion } from "@/lib/types";
 
@@ -133,6 +134,15 @@ function Review() {
           <p className="text-sm text-slate-500">{paper.fileName} · {paper.analysisMethod}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button className="btn-ghost" onClick={async () => {
+            if (!confirm("저장된 페이지로 자동 분석을 다시 실행할까요? 검토 화면에서 직접 고친 영역·연결·개념은 사라집니다. (정답은 유지)")) return;
+            try {
+              update(await reanalyzePaper(paperId, user));
+              setSel(null);
+            } catch (e) {
+              alert(`다시 분석하지 못했습니다: ${e instanceof Error ? e.message : e}`);
+            }
+          }}>자동 분석 다시 하기</button>
           <span className="text-slate-500">{unverifiable > 0 && `개념 또는 영역이 없는 ${unverifiable}문항은 제외됩니다`}</span>
           <button className="btn-primary" onClick={verifyAll}>개념이 지정된 문항 모두 확인 완료</button>
         </div>

@@ -9,6 +9,14 @@ export interface PageInput {
   index: number;
   lines: OcrLine[];
   meanConfidence?: number;
+  hLines?: HLine[]; // 페이지 이미지에서 찾은 가로선 (보기 상자 테두리 등)
+}
+
+/** 가로선 (0~1 정규화) */
+export interface HLine {
+  y: number;
+  x0: number;
+  x1: number;
 }
 
 export interface LayoutResult {
@@ -31,7 +39,16 @@ const RE_RANGE = /^\s*[\[［(]\s*(\d{1,2})\s*[~∼～〜\-–—]\s*(\d{1,2})\s*
 const RE_Q = /^\s*(\d{1,2})\s*[.．。)]\s*(?=\S)/;
 const RE_ESSAY = /^\s*[\[<〈(［]?\s*서\s*술\s*형\s*(\d{1,2})\s*[\]>〉)］.]?/;
 const RE_LOOSE_INSTR = /^\s*다음\s*(글|자료|그래프|표|그림|실험|대화|\(가\))[^.?]*(물음에\s*답|답하시오)/;
-const RE_BOGI = /[<〈＜《]\s*보\s*기\s*[>〉＞》]/;
+// <보기> 표시: 괄호 모양이 여러 가지이고 OCR이 괄호를 다른 글자로 읽는 경우도 있다
+const RE_BOGI_AT_START = /^\s*[-─━=~·]*\s*[<〈＜《(（[［【「く{]?\s*보\s*기\s*[>〉＞》)）\]］】」}]?\s*[-─━=~·]*\s*/;
+/** 보기 상자의 제목 줄인지: '<보기>'만 있거나 바로 내용이 오는 줄. '<보기>를 참고할 때' 같은 문장 속 언급은 제외 */
+export function isBogiLabel(t: string) {
+  const m = t.match(RE_BOGI_AT_START);
+  if (!m) return false;
+  const rest = t.slice(m[0].length);
+  return !/^(를|을|에서|에|의|와|과|로|는|은|처럼|대로|같이|중|에서)/.test(rest);
+}
+const RE_GANADA_ITEM = /^\s*[ㄱㄴㄷㄹㅁ]\s*[.．,)]/;
 const RE_CHOICE = /[①②③④⑤]/;
 const RE_REF = /(윗\s*글|위\s*글|위의\s*글|위\s*자료|위의\s*자료|위\s*그래프|위\s*표|위\s*그림|위\s*실험|위\s*대화|\(\s*[가나다라]\s*\))/;
 const RE_PRIVACY = /(성\s*명|이\s*름|학\s*번|반\s*[:：]?\s*번|수\s*험\s*번\s*호)/;
@@ -242,21 +259,18 @@ export function analyzeLayout(
     }
 
     // 문항 속 <보기>
-    const bogiIdx = b.lines.findIndex((l) => RE_BOGI.test(l.text));
-    if (bogiIdx >= 0 && bogiIdx < b.lines.length - 1) {
-      const after = b.lines.slice(bogiIdx);
-      const end = after.findIndex((l, i) => i > 0 && /^\s*[①②③④⑤]/.test(l.text));
-      const bl = end > 0 ? after.slice(0, end) : after;
-      const mid = `${paperId}-B${b.label.replace(/\s/g, "")}`;
-      const top = Math.min(...bl.map((l) => l.y));
-      const bottom = Math.max(...bl.map((l) => l.y + l.h));
-      const f = bl[0];
+    const pageHL = (pg: number) => pages.find((p) => p.index === pg)?.hLines ?? [];
+    for (const [k, box] of findBogiBoxes(b.lines, pageHL, text).entries()) {
+      const mid = `${paperId}-B${b.label.replace(/\s/g, "")}${k ? `-${k + 1}` : ""}`;
       materials.push({
         id: mid, examPaperId: paperId, materialType: "보기", isCommon: false, embeddedInQuestionId: id,
-        previewText: bl.map((l) => l.text).join("\n").slice(0, 300),
-        regions: [{ page: f.page, x: f.colX0 + 0.02, y: top - 0.006, width: f.colX1 - f.colX0 - 0.04, height: bottom - top + 0.012 }],
+        previewText: box.text.slice(0, 300), regions: [box.region],
       });
-      refs.push({ targetType: "material", targetId: mid, required: true, reviewStatus: "confirmed", rationale: "문항 안의 <보기>" });
+      refs.push({ targetType: "material", targetId: mid, required: true, reviewStatus: box.sure ? "confirmed" : "needs_review", rationale: box.why });
+      if (!box.sure) notes.push(`${box.why} — 보기 영역을 확인해 주세요.`);
+    }
+    if (/보\s*기/.test(b.lines[0]?.text ?? "") && !materials.some((m) => m.embeddedInQuestionId === id)) {
+      notes.push("문제에서 <보기>를 언급하지만 보기 영역을 찾지 못했습니다. 검토 화면에서 보기 영역을 지정해 주세요.");
     }
 
     // 선택지 확인
@@ -359,4 +373,104 @@ export function parseAnswerSheet(text: string): Map<number, string> {
     if (!out.has(n)) out.set(n, m[2]);
   }
   return out;
+}
+
+interface BogiBox {
+  region: SourceRegion;
+  text: string;
+  sure: boolean;
+  why: string;
+}
+
+/**
+ * 문항 안의 <보기> 영역 찾기
+ * 1) '<보기>' 제목 줄(문장 속 언급 제외) → 제목 줄부터 선택지 앞까지
+ * 2) 제목이 없어도 ㄱ. ㄴ. ㄷ. 항목이 이어지면 보기로 본다
+ * 3) 페이지 이미지의 가로선(상자 테두리)이 있으면 위·아래 경계를 테두리에 맞춘다
+ * 4) 제목 없는 상자(가로선 두 줄로 둘러싸인 영역)는 '추정'으로 표시
+ */
+export function findBogiBoxes(lines: PLine[], hLinesOf: (page: number) => HLine[], fullText: string): BogiBox[] {
+  const out: BogiBox[] = [];
+  if (lines.length < 2) return out;
+  const isChoice = (l: PLine) => /^\s*[①②③④⑤]/.test(l.text);
+  const firstChoice = lines.findIndex((l, i) => i > 0 && isChoice(l));
+  const bodyEnd = firstChoice > 0 ? firstChoice : lines.length;
+
+  let start = -1;
+  let why = "";
+  let sure = true;
+  for (let i = 0; i < bodyEnd; i++) {
+    const t = lines[i].text.trim();
+    // 문항 번호가 있는 첫 줄의 '<보기>를 참고하여'는 언급일 뿐 제목이 아니다
+    if (i === 0 && /^\s*(\d{1,2}|서\s*술\s*형\s*\d{1,2})\s*[.．)]/.test(t)) continue;
+    if (isBogiLabel(t) && t.replace(/\s/g, "").length <= 60) {
+      start = i;
+      why = "<보기> 제목 줄";
+      break;
+    }
+  }
+  if (start < 0) {
+    const g = lines.findIndex((l, i) => i > 0 && i < bodyEnd && RE_GANADA_ITEM.test(l.text));
+    if (g > 0 && lines.slice(g, bodyEnd).filter((l) => RE_GANADA_ITEM.test(l.text)).length >= 2) {
+      start = g;
+      why = "ㄱ·ㄴ·ㄷ 항목";
+      sure = /보\s*기/.test(fullText);
+    }
+  }
+
+  if (start >= 0) {
+    const bl = lines.slice(start, bodyEnd);
+    const f = bl[0];
+    let top = Math.min(...bl.map((l) => l.y)) - 0.006;
+    let bottom = Math.max(...bl.map((l) => l.y + l.h)) + 0.006;
+    const hl = hLinesOf(f.page).filter((h) => overlap(h, f.colX0, f.colX1) > 0.5);
+    // 테두리: 제목 줄 근처의 위쪽 선, 내용 아래 첫 선
+    // 위쪽 테두리는 문항 첫 줄(발문)보다 아래에 있어야 한다 (단 위쪽 구분선 등 오인 방지)
+    const stemBottom = lines[0].y + lines[0].h;
+    const above = hl.filter((h) => h.y <= f.y + f.h && h.y >= f.y - 0.035 && h.y > stemBottom).sort((a, b) => b.y - a.y)[0];
+    const limit = firstChoice > 0 ? lines[firstChoice].y : bottom + 0.15;
+    const below = hl.filter((h) => h.y >= Math.max(...bl.map((l) => l.y)) && h.y <= limit + 0.002).sort((a, b) => a.y - b.y)[0];
+    if (above) top = Math.min(top, above.y - 0.004);
+    if (below) bottom = Math.max(bottom, below.y + 0.004);
+    // 제목이 테두리 위에 걸치면 윗선이 두 조각으로 나뉘므로 같은 높이의 선을 모두 합친다
+    const edges = hl.filter((h) => (above && Math.abs(h.y - above.y) < 0.004) || (below && Math.abs(h.y - below.y) < 0.004));
+    const x0 = edges.length ? Math.min(...edges.map((h) => h.x0)) - 0.006 : f.colX0 + 0.02;
+    const x1 = edges.length ? Math.max(...edges.map((h) => h.x1)) + 0.006 : f.colX1 - 0.02;
+    out.push({
+      region: { page: f.page, x: Math.max(0, x0), y: Math.max(0, top), width: Math.min(1, x1) - Math.max(0, x0), height: bottom - top },
+      text: bl.map((l) => l.text).join("\n"),
+      sure,
+      why: why + (above && below ? " + 상자 테두리" : ""),
+    });
+    return out;
+  }
+
+  // 제목 없는 상자: 문항 첫 줄 아래 ~ 선택지 위에서 가로선 두 개가 같은 폭으로 마주 보는 곳
+  const f = lines[0];
+  const stemBottom = f.y + f.h;
+  const limit = firstChoice > 0 ? lines[firstChoice].y : Math.max(...lines.map((l) => l.y + l.h));
+  const pageLines = lines.filter((l) => l.page === f.page && l.col === f.col);
+  const hl = hLinesOf(f.page)
+    .filter((h) => h.y > stemBottom && h.y < limit && overlap(h, f.colX0, f.colX1) > 0.4)
+    .sort((a, b) => a.y - b.y);
+  for (let i = 0; i + 1 < hl.length; i++) {
+    const a = hl[i];
+    const c = hl.slice(i + 1).find((h) => Math.abs(h.x0 - a.x0) < 0.02 && Math.abs(h.x1 - a.x1) < 0.02 && h.y - a.y > 0.02);
+    if (!c) continue;
+    const inside = pageLines.filter((l) => l.y > a.y && l.y + l.h < c.y);
+    if (!inside.length) continue;
+    out.push({
+      region: { page: f.page, x: a.x0 - 0.006, y: a.y - 0.004, width: a.x1 - a.x0 + 0.012, height: c.y - a.y + 0.008 },
+      text: inside.map((l) => l.text).join("\n"),
+      sure: false,
+      why: /보\s*기/.test(fullText) ? "제목 없는 상자 (보기로 추정)" : "제목 없는 상자 (자료로 추정)",
+    });
+    break;
+  }
+  return out;
+}
+
+function overlap(h: HLine, x0: number, x1: number) {
+  const o = Math.min(h.x1, x1) - Math.max(h.x0, x0);
+  return o / Math.max(0.001, x1 - x0);
 }

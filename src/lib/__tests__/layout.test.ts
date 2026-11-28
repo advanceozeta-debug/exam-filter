@@ -114,3 +114,56 @@ describe("AI 결과 검증 (16장 형식)", () => {
     expect(validateAiQuestion({ ...ok, match_status: "maybe" }).ok).toBe(false);
   });
 });
+
+import { findBogiBoxes, isBogiLabel } from "../analysis/layout";
+import { findHLines } from "../analysis/ingest";
+
+const P = (text: string, y: number, x = 0.06) => ({ text, x, y, w: 0.38, h: 0.015, page: 1, col: 0, colX0: 0, colX1: 0.5 });
+
+describe("<보기> 찾기", () => {
+  it("문장 속 '<보기>를'은 제목이 아니다", () => {
+    expect(isBogiLabel("2. <보기>를 참고할 때")).toBe(false);
+    expect(isBogiLabel("<보기>를 참고하여")).toBe(false);
+    for (const t of ["<보기>", "〈 보 기 〉", "[보기]", "【보기】", "(보기)", "─ <보기> ─", "<보기> 비유는 대상을", "보 기", "く보기>"]) expect(isBogiLabel(t)).toBe(true);
+  });
+  it("문항 첫 줄이 아니라 제목 줄부터 선택지 앞까지", () => {
+    const lines = [P("2. <보기>를 참고할 때 적절한 것은?", 0.3), P("<보기>", 0.33), P("비유는 다른 대상에 빗대는 것", 0.35), P("① 가 ② 나", 0.4)];
+    const [b] = findBogiBoxes(lines, () => [], lines.map((l) => l.text).join("\n"));
+    expect(b.region.y).toBeGreaterThan(0.32);
+    expect(b.region.y + b.region.height).toBeLessThan(0.4);
+    expect(b.text).not.toContain("참고할 때");
+  });
+  it("상자 테두리(가로선)에 맞춰 경계를 잡는다", () => {
+    const lines = [P("3. 다음 <보기>에서 옳은 것은?", 0.3), P("<보기>", 0.335), P("ㄱ. 가", 0.36), P("ㄴ. 나", 0.38), P("① ㄱ ② ㄴ", 0.45)];
+    const hl = [{ y: 0.33, x0: 0.05, x1: 0.45 }, { y: 0.42, x0: 0.05, x1: 0.45 }];
+    const [b] = findBogiBoxes(lines, () => hl, "");
+    expect(b.region.y).toBeLessThan(0.33);
+    expect(b.region.y + b.region.height).toBeGreaterThan(0.42);
+    expect(b.why).toContain("테두리");
+  });
+  it("제목 없이 ㄱ·ㄴ·ㄷ 항목만 있어도 보기로 본다", () => {
+    const lines = [P("4. 옳은 것만을 있는 대로 고른 것은?", 0.3), P("ㄱ. 가", 0.33), P("ㄴ. 나", 0.35), P("ㄷ. 다", 0.37), P("① ㄱ ② ㄴ", 0.4)];
+    const [b] = findBogiBoxes(lines, () => [], "");
+    expect(b.text.startsWith("ㄱ.")).toBe(true);
+    expect(b.sure).toBe(false);
+  });
+  it("제목 없는 상자는 가로선 두 줄로 찾고 '추정'으로 표시", () => {
+    const lines = [P("5. 다음 자료에 대한 설명으로 옳은 것은?", 0.3), P("인구가 늘었다", 0.35), P("① ② ③", 0.42)];
+    const [b] = findBogiBoxes(lines, () => [{ y: 0.33, x0: 0.05, x1: 0.45 }, { y: 0.39, x0: 0.05, x1: 0.45 }], "");
+    expect(b.sure).toBe(false);
+    expect(b.text).toBe("인구가 늘었다");
+  });
+});
+
+describe("가로선 찾기", () => {
+  it("길게 이어진 선만 찾는다", () => {
+    const W = 100, H = 50;
+    const d = new Uint8ClampedArray(W * H * 4).fill(255);
+    const dot = (x: number, y: number) => { const i = (y * W + x) * 4; d[i] = d[i + 1] = d[i + 2] = 0; };
+    for (let x = 10; x < 90; x++) dot(x, 20); // 긴 선
+    for (let x = 10; x < 15; x++) dot(x, 30); // 짧은 글자 조각
+    const h = findHLines(d, W, H);
+    expect(h).toHaveLength(1);
+    expect(h[0].y).toBeCloseTo(0.4);
+  });
+});
