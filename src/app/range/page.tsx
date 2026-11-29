@@ -8,6 +8,7 @@ import { RangeExtractor, PageRangePicker } from "@/components/RangeTools";
 import { rangeConflicts } from "@/lib/matching";
 import { SUBJECTS, EXAM_TYPES, subjectMeta } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
+import { GrammarRangePicker } from "@/components/GrammarRangePicker";
 import type { Difficulty, ExamRange, QuestionFormat, RangeSpec, Subject } from "@/lib/types";
 import { idx } from "@/lib/indexed";
 
@@ -200,6 +201,8 @@ export default function RangePage() {
           <p className="mt-1">{[...conflicts.conceptIds, ...conflicts.workIds].map(nameOf).join(", ")} — 현재는 제외 범위가 우선 적용됩니다.</p>
         </div>
       )}
+
+      {range.subject === "korean" && <GrammarRangePicker ds={ds} range={range} onChange={setRange} />}
 
       {/* 5-6, 5-7 */}
       <section className="card space-y-4">

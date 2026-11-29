@@ -6,8 +6,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useData } from "@/lib/userdata";
-import { searchQuestions } from "@/lib/matching";
-import { groupGrammar, measuredRate, type SourceFilter } from "@/lib/grammar";
+import { grammarCandidates, grammarSetting, groupGrammar, measuredRate, typeName, type SourceFilter } from "@/lib/grammar";
 import { QuestionPreview } from "@/components/QuestionPreview";
 import { DIFFICULTY_LABEL, MATCH_LABEL, examTypeLabel, sourceName } from "@/lib/labels";
 import { idx } from "@/lib/indexed";
@@ -25,14 +24,15 @@ export default function GrammarPage() {
   const [pos, setPos] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
 
-  const { results } = useMemo(() => searchQuestions(ds, range), [ds, range]);
+  const setting = grammarSetting(range);
+  const results = useMemo(() => grammarCandidates(ds, range), [ds, range]);
   const groups = useMemo(() => {
     const statuses: MatchStatus[] = withPartial ? ["in_range", "partial"] : ["in_range"];
-    return groupGrammar(ds, results, { statuses, source });
-  }, [ds, results, withPartial, source]);
+    return groupGrammar(ds, results, { statuses, source, types: grammarSetting(range).types });
+  }, [ds, results, withPartial, source, range]);
   const total = groups.reduce((n, g) => n + g.results.length, 0);
-  const current = unit ? groups.filter((g) => g.unit.key === unit) : groups;
-  const list = useMemo(() => current.flatMap((g) => g.results.map((r) => ({ r, unitName: g.unit.name }))), [current]);
+  const current = unit ? groups.filter((g) => g.key === unit) : groups;
+  const list = useMemo(() => current.flatMap((g) => g.results.map((r) => ({ r, unitName: g.name }))), [current]);
   const at = Math.min(pos, Math.max(0, list.length - 1));
 
 
@@ -47,15 +47,16 @@ export default function GrammarPage() {
         <div>
           <h1 className="text-2xl font-black">문법 모아 보기</h1>
           <p className="text-sm text-slate-500">
-            {range.schoolLevel === "middle" ? "중" : "고"}{range.grade} · {examTypeLabel(range.examType)} 시험 범위의 실제 기출 문법 문항 · 범위를 바꾸면 자동으로 다시 묶입니다
+            {setting.separate ? "문법 범위" : `${range.schoolLevel === "middle" ? "중" : "고"}${range.grade} ${examTypeLabel(range.examType)} 시험 범위`}에서 고른 유형의 실제 기출 문법 문항 ·{" "}
+            {setting.types.length ? setting.types.map(typeName).join(", ") : "모든 유형"}
           </p>
         </div>
-        <Link href="/range" className="btn-ghost">시험 범위 수정</Link>
+        <Link href="/range#grammar" className="btn-ghost">문법 범위 수정</Link>
       </div>
 
       {range.subject !== "korean" ? (
         <p className="card text-sm">문법 모아 보기는 국어 과목에서 쓸 수 있습니다. <Link href="/range" className="font-bold underline">시험 범위</Link>에서 과목을 국어로 바꿔 주세요.</p>
-      ) : noRange ? (
+      ) : noRange && !setting.separate ? (
         <p className="card text-sm">시험 범위가 아직 없습니다. <Link href="/range" className="font-bold underline">시험 범위</Link>에서 음운·단어·문장 같은 문법 단원을 골라 주세요.</p>
       ) : null}
 
@@ -64,15 +65,15 @@ export default function GrammarPage() {
         <div className="flex flex-wrap items-center gap-1.5 text-sm">
           <Seg value={mode} onChange={setMode} items={[["one", "한 문제씩"], ["list", "목록"]]} />
           <Seg value={source} onChange={(v) => { setSource(v); setPos(0); }} items={[["all", "전체"], ["school", "학교"], ["national", "학평·모평·수능"]]} />
-          <label className="flex items-center gap-1 text-xs text-slate-600">
+          {!setting.separate && <label className="flex items-center gap-1 text-xs text-slate-600">
             <input type="checkbox" checked={withPartial} onChange={(e) => { setWithPartial(e.target.checked); setPos(0); }} />
             일부 포함도
-          </label>
+          </label>}
         </div>
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
           <UnitChip on={unit === null} onClick={() => { setUnit(null); setPos(0); }} label={`전체 ${total}`} />
           {groups.map((g) => (
-            <UnitChip key={g.unit.key} on={unit === g.unit.key} onClick={() => { setUnit(g.unit.key); setPos(0); }} label={`${g.unit.name} ${g.results.length}`} />
+            <UnitChip key={g.key} on={unit === g.key} onClick={() => { setUnit(g.key); setPos(0); }} label={`${g.name} ${g.results.length}`} />
           ))}
         </div>
         {source !== "school" && !range.options.includeNational && (
@@ -81,7 +82,7 @@ export default function GrammarPage() {
       </section>
 
       {list.length === 0 ? (
-        !noRange && range.subject === "korean" && <p className="py-8 text-center text-sm text-slate-500">지금 시험 범위에 들어가는 문법 문항이 없습니다. 시험 범위에 문법 단원이 들어 있는지 확인해 주세요.</p>
+        range.subject === "korean" && <p className="py-8 text-center text-sm text-slate-500">고른 문법 유형에 해당하는 문항이 없습니다. <Link href="/range#grammar" className="underline">문법 범위</Link>에서 유형을 바꾸거나, 기출을 불러왔는지 확인해 주세요.</p>
       ) : mode === "one" ? (
         <OneByOne ds={ds} item={list[at]} index={at} count={list.length} onMove={(d) => setPos(Math.max(0, Math.min(list.length - 1, at + d)))}
           inWorkbook={workbook.includes(list[at].r.questionId)} onToggle={() => toggleWorkbook(list[at].r.questionId)} />
@@ -99,7 +100,7 @@ export default function GrammarPage() {
       {inRangeIds.length > 0 && (
         <div className="text-center">
           <button className="btn-ghost" onClick={() => addAll(inRangeIds)}>
-            {unit ? "이 단원" : "문법"} 범위 내 {inRangeIds.length}문항 모두 문제집에 추가
+            {unit ? "이 유형" : "고른 유형"} {inRangeIds.length}문항 모두 문제집에 추가
           </button>
         </div>
       )}

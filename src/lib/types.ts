@@ -240,6 +240,8 @@ export interface ExamRange {
   additional: RangeSpec;
   excluded: RangeSpec;
   options: SearchOptions;
+  /** 문법 범위 (문법 모아 보기용). separate: 시험 범위와 따로 정함, types: 풀 문법 유형 (비면 전부) */
+  grammar?: { separate: boolean; types: string[] };
 }
 
 export interface Dataset {
