@@ -2,7 +2,7 @@
 
 // 비밀번호로 잠긴 분석 묶음 (사이트에 함께 올라가 있지만, 비밀번호 없이는 내용을 볼 수 없다)
 // 형식: "EFLOCK1"(7바이트) + salt(16) + iv(12) + AES-256-GCM 암호문(gzip으로 압축한 묶음 JSON)
-// 키: PBKDF2-SHA256(비밀번호, salt, 310,000회)
+// 키: PBKDF2-SHA256(비밀번호, salt, 2,000,000회)
 
 import { BASE_PATH } from "./analysis/ingest";
 import type { Bundle } from "./bundle";
@@ -14,7 +14,8 @@ export interface LockedEntry {
 }
 
 const MAGIC = "EFLOCK1";
-export const PBKDF2_ITER = 310_000;
+// 비밀번호가 짧아도 하나씩 대입해 보기 어렵도록 반복 횟수를 크게 잡는다
+export const PBKDF2_ITER = 2_000_000;
 
 export async function listLocked(): Promise<LockedEntry[]> {
   try {

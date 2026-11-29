@@ -1,4 +1,4 @@
 :HL["/exam-filter/_next/static/chunks/2ri1huwdbocap.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"curriculum","h":96,"c":"$Q2"}]]
-0:{"b":"j39R-a67QAJYexuyrGki4","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"2ZVuKomloTpjUNrQ7g6vV","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
