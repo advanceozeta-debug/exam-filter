@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:db": "node db/check-schema.mjs",
-    "build:pages": "PAGES=1 next build && rm -rf docs && cp -r out docs && touch docs/.nojekyll",
+    "build:pages": "node scripts/build-pages.mjs",
     "prebuild": "sh scripts/copy-assets.sh",
     "predev": "sh scripts/copy-assets.sh"
   },

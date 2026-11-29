@@ -6,6 +6,7 @@ import { useData, type UserData } from "@/lib/userdata";
 import { SUBJECTS, EXAM_TYPES, subjectMeta, examTypeLabel } from "@/lib/labels";
 import { hashFile, registerAndAnalyze, suggestCurriculum } from "@/lib/analysis/pipeline";
 import { readBundle, importBundle } from "@/lib/bundle";
+import { LockedImport } from "@/components/LockedImport";
 import { ACCEPT_EXT, MAX_FILES, MAX_FILE_MB, guessMeta, isAnswerFile, pairAnswers } from "@/lib/bulk";
 import type { Curriculum, ExamPaper, ExamType, SchoolLevel, Subject } from "@/lib/types";
 
@@ -190,6 +191,8 @@ function Papers() {
           </p>
         )}
       </div>
+
+      <LockedImport onDone={refreshStorage} />
 
       {/* 기본 정보 */}
       <section className="card space-y-3">

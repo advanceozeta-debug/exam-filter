@@ -1,0 +1,24 @@
+{
+ "files": [
+  {
+   "file": "pack-1.bin",
+   "label": "잠긴 기출 묶음 1",
+   "bytes": 9410701
+  },
+  {
+   "file": "pack-2.bin",
+   "label": "잠긴 기출 묶음 2",
+   "bytes": 29634254
+  },
+  {
+   "file": "pack-3.bin",
+   "label": "잠긴 기출 묶음 3",
+   "bytes": 31425439
+  },
+  {
+   "file": "pack-4.bin",
+   "label": "잠긴 기출 묶음 4",
+   "bytes": 25131810
+  }
+ ]
+}

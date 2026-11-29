@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStore, defaultRange } from "@/lib/store";
 import { useData } from "@/lib/userdata";
 import { searchQuestions } from "@/lib/matching";
 import { SUBJECTS, subjectMeta, examTypeLabel } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
+import { LockedImport } from "@/components/LockedImport";
 import type { Subject } from "@/lib/types";
 
 function daysUntil(date?: string) {
@@ -21,8 +22,14 @@ function daysUntil(date?: string) {
 export default function Home() {
   const router = useRouter();
   const { range, setRange, workbook, ready } = useStore();
-  const { dataset: ds, user, update } = useData();
+  const { dataset: ds, user, update, ready: dataReady } = useData();
   const papers = user.papers;
+  // 처음 열었을 때 등록된 시험지가 없으면 잠긴 기출 불러오기를 보여 준다 (불러오는 도중 사라지지 않도록 처음 값 유지)
+  const [showLocked, setShowLocked] = useState<boolean | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 데이터 준비 후 1회 결정
+    if (dataReady && showLocked === null) setShowLocked(user.papers.length === 0);
+  }, [dataReady, showLocked, user.papers.length]);
   const summary = useMemo(() => searchQuestions(ds, range), [ds, range]);
   const dday = ready ? daysUntil(range.examDate) : null;
   const hasRange = range.base.conceptIds.length + range.base.workIds.length + range.additional.conceptIds.length > 0;
@@ -47,6 +54,8 @@ export default function Home() {
           <Stat label="범위 내 추출 문항" value={hasRange ? `${summary.counts.in_range}개` : "범위 미설정"} hint={user.showSamples ? "예시 포함" : undefined} />
         </div>
       </section>
+
+      {showLocked && <LockedImport />}
 
       <section>
         <h2 className="mb-3 text-sm font-bold text-slate-600">과목 선택</h2>
