@@ -9,6 +9,7 @@ import { searchQuestions } from "@/lib/matching";
 import { SUBJECTS, subjectMeta, examTypeLabel } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
 import { LockedImport } from "@/components/LockedImport";
+import { getSavedUnlock } from "@/lib/useLockedImport";
 import type { Subject } from "@/lib/types";
 
 function daysUntil(date?: string) {
@@ -28,7 +29,7 @@ export default function Home() {
   const [showLocked, setShowLocked] = useState<boolean | null>(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 데이터 준비 후 1회 결정
-    if (dataReady && showLocked === null) setShowLocked(user.papers.length === 0);
+    if (dataReady && showLocked === null) setShowLocked(user.papers.length === 0 && !getSavedUnlock()); // 열쇠 링크로 들어왔으면 자동으로 불러오므로 입력란은 숨김
   }, [dataReady, showLocked, user.papers.length]);
   const summary = useMemo(() => searchQuestions(ds, range), [ds, range]);
   const dday = ready ? daysUntil(range.examDate) : null;

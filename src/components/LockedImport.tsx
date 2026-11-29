@@ -2,15 +2,11 @@
 
 // 비밀번호로 잠긴 기출 묶음 불러오기
 import { useEffect, useState } from "react";
-import { useData, type UserData } from "@/lib/userdata";
-import { importBundle } from "@/lib/bundle";
-import { useStore } from "@/lib/store";
-import { NATIONAL_EXAM_TYPES } from "@/lib/types";
-import { listLocked, openLocked, WrongPasswordError, type LockedEntry } from "@/lib/locked";
+import { listLocked, WrongPasswordError, type LockedEntry } from "@/lib/locked";
+import { useLockedImport } from "@/lib/useLockedImport";
 
 export function LockedImport({ onDone }: { onDone?: () => void }) {
-  const { update, saveNow } = useData();
-  const { range, setRange } = useStore();
+  const importLocked = useLockedImport();
   const [entries, setEntries] = useState<LockedEntry[] | null>(null);
   const [pw, setPw] = useState("");
   const [useNow, setUseNow] = useState(true);
@@ -24,35 +20,8 @@ export function LockedImport({ onDone }: { onDone?: () => void }) {
 
   const run = async () => {
     setBusy(true);
-    let papers = 0;
-    let questions = 0;
-    let national = false;
     try {
-      for (const e of entries) {
-        const b = await openLocked(e, pw, (t) => setMsg({ tone: "info", text: t }));
-        const apply = await importBundle(b, (n, t) => setMsg({ tone: "info", text: `${b.title ?? e.label}: 페이지 이미지 저장 ${n}/${t}` }));
-        const ids = new Set((b.data.papers ?? []).map((p) => p.id));
-        update((d: UserData) => {
-          const next = apply(d);
-          if (!useNow) return next;
-          // 개념이 붙어 있고 원본 영역이 있는 문항은 바로 검색에 쓰도록 확인 완료로 (검토 화면에서 언제든 되돌릴 수 있음)
-          return {
-            ...next,
-            questions: next.questions.map((q) =>
-              ids.has(q.examPaperId) && q.concepts.some((c) => c.role === "core") && q.regions.length && !q.reviewNotes?.some((n) => n.includes("그림이 비어"))
-                ? { ...q, analysisStatus: "verified" }
-                : q,
-            ),
-          };
-        });
-        if ((b.data.papers ?? []).some((p) => p.examType && NATIONAL_EXAM_TYPES.includes(p.examType))) national = true;
-        papers += b.data.papers?.length ?? 0;
-        questions += b.data.questions?.length ?? 0;
-      }
-      setMsg({ tone: "info", text: "이 브라우저에 저장하는 중…" });
-      await saveNow();
-      // 학평·모평·수능 문항이 들어 있으면 검색에 보이도록 '외부 기출 포함'을 켠다
-      if (national && !range.options.includeNational) setRange({ ...range, options: { ...range.options, includeNational: true } });
+      const { papers, questions, national } = await importLocked(entries, pw, useNow, (t) => setMsg({ tone: "info", text: t }));
       setMsg({
         tone: "ok",
         text: `시험지 ${papers}개, 문항 ${questions}개를 불러왔습니다.${national ? " 학평·모평·수능 문항도 들어 있어 '외부 기출 포함'을 켰습니다." : ""} 이제 시험 범위를 정하고 맞춤 검색에서 보면 됩니다.`,
