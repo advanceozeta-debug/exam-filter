@@ -195,3 +195,10 @@ describe("지시문 범위 형식", () => {
     expect(parseInstruction("2. 윗글을 바탕으로 <보기>를")).toBeNull();
   });
 });
+
+describe("한 문항짜리 지시문", () => {
+  it("[24] 다음 글을 읽고… 는 24번 지문, '[1] 이생은…'은 아님", () => {
+    expect(parseInstruction("[24] 다음 글을 읽고 물음에 답하시오.")).toEqual({ range: [24, 24] });
+    expect(parseInstruction("[1] 이생(이춘풍)은 명문가의 후손으로")).toBeNull();
+  });
+});

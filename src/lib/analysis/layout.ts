@@ -44,6 +44,9 @@ const DASH = "[~∼～〜\\-–—]";
 const RE_INSTR_MIXED = new RegExp(`^\\s*[\\[［(]\\s*(?:(?:선택형|객관식)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*,?\\s*(?:(?:서답형|서술형|논술형)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*[\\]］)]`);
 /** 지시문 범위: [1~3], [선택형 1~6, 서답형 1~3], [서답형 2] 등 */
 export function parseInstruction(t: string): { range?: [number, number]; writtenRange?: [number, number] } | null {
+  // '[24] 다음 글을 읽고 물음에 답하시오.'처럼 한 문항짜리 지시문 ('[1] 이생은…' 같은 본문 속 번호는 제외)
+  const single = t.match(/^\s*\*?\s*[[［]\s*(\d{1,2})\s*[\]］]\s*(.*)$/);
+  if (single && /다음|아래|위/.test(single[2]) && /답하시오|물음/.test(single[2])) return { range: [Number(single[1]), Number(single[1])] };
   const plain = t.match(RE_RANGE);
   if (plain) {
     const a = Number(plain[1]);
