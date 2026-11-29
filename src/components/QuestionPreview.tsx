@@ -81,7 +81,8 @@ export function QuestionPreview({ ds, q }: { ds: Dataset; q: Question }) {
 
   if (hasImages) {
     return (
-      <div className="space-y-2">
+      // 넓은 화면에서 글자가 지나치게 커지지 않도록 시험지 한 단 정도 너비로
+      <div className="mx-auto max-w-2xl space-y-2">
         {refs.filter((r) => r.kind === "지문" || (r.item && "isCommon" in r.item && r.item.isCommon && !("embeddedInQuestionId" in r.item && r.item.embeddedInQuestionId))).map((r) => (
           <details key={r.id} className="rounded-lg border-l-4 border-blue-400 bg-blue-50 px-2 py-1 text-xs">
             <summary className="cursor-pointer font-semibold">연결된 {r.kind}{r.guess ? " (추정 연결)" : ""} 보기</summary>
