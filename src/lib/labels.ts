@@ -1,4 +1,5 @@
 import type { ExamType, MatchStatus, Subject, Compatibility, Difficulty } from "./types";
+import { NATIONAL_EXAM_TYPES } from "./types";
 
 export const SUBJECTS: { id: Subject; label: string; icon: string; tone: string; soft: string; ring: string }[] = [
   { id: "korean", label: "국어", icon: "가", tone: "bg-red-600", soft: "bg-red-50 text-red-700", ring: "ring-red-500" },
@@ -37,3 +38,7 @@ export const COMPAT_LABEL: Record<Compatibility, string> = {
 };
 
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = { low: "하", mid: "중", high: "상" };
+
+/** 출처 학교 이름. 학평·모평·수능 같은 외부 기출은 학교가 없으므로 '외부 기출 (고N)'로 표시 */
+export const sourceName = (schoolName: string | undefined, paper: { examType: ExamType | null; grade?: number | null } | undefined) =>
+  schoolName ?? (paper?.examType && NATIONAL_EXAM_TYPES.includes(paper.examType) ? `외부 기출${paper.grade ? ` (고${paper.grade})` : ""}` : "학교 미확인");

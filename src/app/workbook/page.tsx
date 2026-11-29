@@ -7,7 +7,7 @@ import { useData } from "@/lib/userdata";
 import { buildWorkbookPdf } from "@/lib/pdf";
 import { RegionImage } from "@/components/QuestionPreview";
 import { assembleWorkbook } from "@/lib/workbook";
-import { examTypeLabel } from "@/lib/labels";
+import { examTypeLabel, sourceName } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
 import type { Question } from "@/lib/types";
 import { idx } from "@/lib/indexed";
@@ -109,7 +109,7 @@ export default function WorkbookPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{q.previewText}</p>
                       <p className="text-xs text-slate-500">
-                        {idx(ds).schools.get(p.schoolId)?.name ?? "학교 미확인"} · {p.year} · {examTypeLabel(p.examType)} · 원본 {q.displayNumber ?? q.originalNumber}번{p.isSample ? " · 예시" : ""}
+                        {sourceName(idx(ds).schools.get(p.schoolId)?.name, p)} · {p.year} · {examTypeLabel(p.examType)} · 원본 {q.displayNumber ?? q.originalNumber}번{p.isSample ? " · 예시" : ""}
                       </p>
                     </div>
                     <button className="px-1 text-slate-500" onClick={() => move(i, -1)} aria-label="위로">▲</button>
@@ -162,7 +162,7 @@ export default function WorkbookPage() {
                     </p>
                     {!p.isSample && <RegionImage ds={ds} paperId={b.question.examPaperId} regions={b.question.regions} alt="문항 원본" />}
                     <p className="font-sans text-[11px] text-slate-500">
-                      출처: {idx(ds).schools.get(p.schoolId)?.name ?? "학교 미확인"} {p.year} {examTypeLabel(p.examType)} 원본 {b.question.displayNumber ?? b.question.originalNumber}번
+                      출처: {sourceName(idx(ds).schools.get(p.schoolId)?.name, p)} {p.year} {examTypeLabel(p.examType)} 원본 {b.question.displayNumber ?? b.question.originalNumber}번
                       {b.addedAsPrerequisite && " · 선행 문항으로 자동 포함"}
                     </p>
                   </div>

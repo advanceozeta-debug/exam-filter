@@ -35,9 +35,9 @@ interface PLine extends OcrLine {
   colX1: number;
 }
 
-const RE_RANGE = /^\s*[\[［(]\s*(\d{1,2})\s*[~∼～〜\-–—]\s*(\d{1,2})\s*[\]］)]/;
+const RE_RANGE = /^\s*[\[［(]\s*(\d{1,3})\s*[~∼～〜\-–—]\s*(\d{1,3})\s*[\]］)]/;
 // '2.7~3.3' 같은 소수는 문항 번호가 아니다
-const RE_Q = /^\s*(\d{1,2})\s*([.．。)])(?!\d)\s*(?=\S)/;
+const RE_Q = /^\s*(\d{1,3})\s*([.．。)])(?!\d)\s*(?=\S)/;
 const RE_QUESTION_LIKE = /\?|？|\[\s*\d+(\.\d+)?\s*점\s*\]|것은|고르|시오|하시오|쓰시오/;
 const RE_ESSAY = /^\s*[\[<〈(［]?\s*(서\s*술\s*형|서\s*답\s*형|논\s*술\s*형)\s*(\d{1,2})\s*[\]>〉)］.]?/;
 const DASH = "[~∼～〜\\-–—]";
@@ -45,7 +45,7 @@ const RE_INSTR_MIXED = new RegExp(`^\\s*[\\[［(]\\s*(?:(?:선택형|객관식)\
 /** 지시문 범위: [1~3], [선택형 1~6, 서답형 1~3], [서답형 2] 등 */
 export function parseInstruction(t: string): { range?: [number, number]; writtenRange?: [number, number] } | null {
   // '[24] 다음 글을 읽고 물음에 답하시오.'처럼 한 문항짜리 지시문 ('[1] 이생은…' 같은 본문 속 번호는 제외)
-  const single = t.match(/^\s*\*?\s*[[［]\s*(\d{1,2})\s*[\]］]\s*(.*)$/);
+  const single = t.match(/^\s*\*?\s*[[［]\s*(\d{1,3})\s*[\]］]\s*(.*)$/);
   if (single && /다음|아래|위/.test(single[2]) && /답하시오|물음/.test(single[2])) return { range: [Number(single[1]), Number(single[1])] };
   const plain = t.match(RE_RANGE);
   if (plain) {
@@ -59,7 +59,7 @@ export function parseInstruction(t: string): { range?: [number, number]; written
     const tail = t.match(new RegExp(`[(（]\\s*(?:(?:선택형|객관식)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*,?\\s*(?:(?:서답형|서술형|논술형)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*[)）]\\s*$`));
     if (tail && (tail[1] || tail[3])) m = tail;
     else {
-      const nums = t.match(/(\d{1,2})\s*번\s*(?:과|와|,|~|∼|～|-|부터)\s*(\d{1,2})\s*번/);
+      const nums = t.match(/(\d{1,3})\s*번\s*(?:과|와|,|~|∼|～|-|부터)\s*(\d{1,3})\s*번/);
       if (nums && /물음|답하시오/.test(t)) return { range: [Number(nums[1]), Number(nums[2])] };
     }
   }
@@ -92,11 +92,11 @@ const KO_COUNT: Record<string, number> = { 두: 2, 세: 3, 네: 4, 다섯: 5 };
 const COL_BOTTOM = 0.965;
 
 /** 2단 시험지인지 판단하고 각 줄을 단에 배정한다. */
-export function assignColumns(page: PageInput): PLine[] {
+export function assignColumns(page: PageInput, singleColumn = false): PLine[] {
   const ls = page.lines.filter((l) => l.text.trim());
   const rightStarts = ls.filter((l) => l.x >= 0.47);
   const leftNarrow = ls.filter((l) => l.x < 0.47 && l.x + l.w <= 0.56);
-  const twoCol = ls.length >= 6 && rightStarts.length >= Math.max(3, ls.length * 0.15) && leftNarrow.length >= 3;
+  const twoCol = !singleColumn && ls.length >= 6 && rightStarts.length >= Math.max(3, ls.length * 0.15) && leftNarrow.length >= 3;
   let boundary = 0.5;
   if (twoCol) {
     // 오른쪽 단의 왼쪽 끝: 가장 많이 나오는 시작 위치(최빈값)를 기준으로 한다 (들여쓰기·긴 줄에 흔들리지 않게)
@@ -121,10 +121,10 @@ export function assignColumns(page: PageInput): PLine[] {
 }
 
 /** 단별 읽기 순서: 페이지 → (상단 전체폭) → 왼쪽 단 → 오른쪽 단 → (하단 전체폭) */
-export function readingOrder(pages: PageInput[]): PLine[] {
+export function readingOrder(pages: PageInput[], singleColumn = false): PLine[] {
   const out: PLine[] = [];
   for (const p of [...pages].sort((a, b) => a.index - b.index)) {
-    const ls = assignColumns(p);
+    const ls = assignColumns(p, singleColumn);
     const cols = ls.filter((l) => l.col >= 0);
     const firstColY = cols.length ? Math.min(...cols.map((l) => l.y)) : 1;
     // 사진이 약간 기울어도 상단 전체폭 줄(제목·구분선)을 머리글로 보도록 여유를 둔다
@@ -143,9 +143,10 @@ type Block =
 export function analyzeLayout(
   paperId: string,
   pages: PageInput[],
-  ctx: { concepts?: Concept[]; works?: Work[] } = {},
+  ctx: { concepts?: Concept[]; works?: Work[]; singleColumn?: boolean; maxQuestion?: number } = {},
 ): LayoutResult {
-  const lines = readingOrder(pages);
+  const lines = readingOrder(pages, ctx.singleColumn);
+  const maxQ = ctx.maxQuestion ?? 60; // 문제 모음집은 번호가 수백 번까지 간다
   const paperNotes: string[] = [];
   const privacy: Record<number, SourceRegion[]> = {};
 
@@ -203,7 +204,7 @@ export function analyzeLayout(
       const n = Number(q[1]);
       // 번호가 앞 번호 다음이거나 크게 벗어나지 않을 때만 새 문항으로 인정 (본문 속 '3. ' 같은 오인 방지)
       // 이미 나온 번호는 다시 문항으로 보지 않는다 (지문·보기 속 '1. 2. 3.' 목록)
-      let plausible = n >= 1 && n <= 60 && !seenNums.has(n) && ((n >= expected - 1 && n <= expected + 3) || (RE_QUESTION_LIKE.test(t) && n <= expected + 8));
+      let plausible = n >= 1 && n <= maxQ && !seenNums.has(n) && ((n >= expected - 1 && n <= expected + 3) || (RE_QUESTION_LIKE.test(t) && n <= expected + 8));
       // '3)'은 OCR이 선택지 ③을 잘못 읽은 경우가 많다: 바로 다음 번호이고 선택지 흔적이 없을 때만 문항으로 본다
       if (q[2] === ")") {
         const rest = t.slice(q[0].length);

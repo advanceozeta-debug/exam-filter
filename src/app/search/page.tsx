@@ -7,7 +7,7 @@ import { useData } from "@/lib/userdata";
 import { QuestionPreview } from "@/components/QuestionPreview";
 import { similarQuestions } from "@/lib/similar";
 import { searchQuestions } from "@/lib/matching";
-import { MATCH_LABEL, COMPAT_LABEL, DIFFICULTY_LABEL, subjectMeta, examTypeLabel } from "@/lib/labels";
+import { MATCH_LABEL, COMPAT_LABEL, DIFFICULTY_LABEL, subjectMeta, examTypeLabel, sourceName } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
 import type { Dataset, MatchResult, MatchStatus } from "@/lib/types";
 import { idx } from "@/lib/indexed";
@@ -127,7 +127,7 @@ function QuestionCard({ ds, result, inWorkbook, onToggle }: { ds: Dataset; resul
         <span className="chip bg-slate-100 text-slate-600">{paper.curriculum ? `${paper.curriculum} 개정` : "교육과정 미확인"} · {COMPAT_LABEL[result.compatibility]}</span>
         {paper.isSample && <span className="chip bg-amber-100 text-amber-800">예시</span>}
         <span className="text-slate-500">
-          {school?.name ?? "학교 미확인"} · {paper.year ?? "연도 미확인"} · {examTypeLabel(paper.examType)} · 원본 {q.displayNumber ?? q.originalNumber}번
+          {sourceName(school?.name, paper)} · {paper.year ?? "연도 미확인"} · {examTypeLabel(paper.examType)} · 원본 {q.displayNumber ?? q.originalNumber}번
         </span>
       </div>
 
@@ -188,7 +188,7 @@ function SimilarList({ ds, qid }: { ds: Dataset; qid: string }) {
         const p = idx(ds).papers.get(h.question.examPaperId);
         return (
           <li key={h.question.id}>
-            <b>{idx(ds).schools.get(p?.schoolId)?.name ?? "학교 미확인"} {p?.year} 원본 {h.question.displayNumber ?? h.question.originalNumber}번</b>{" "}
+            <b>{sourceName(idx(ds).schools.get(p?.schoolId)?.name, p)} {p?.year} 원본 {h.question.displayNumber ?? h.question.originalNumber}번</b>{" "}
             <span className="text-slate-500">— {h.reasons.join(" · ")}</span>
           </li>
         );

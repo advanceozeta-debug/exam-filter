@@ -7,7 +7,7 @@ import { useData } from "@/lib/userdata";
 import { useStore } from "@/lib/store";
 import { similarQuestions } from "@/lib/similar";
 import { QuestionPreview } from "@/components/QuestionPreview";
-import { examTypeLabel } from "@/lib/labels";
+import { examTypeLabel, sourceName } from "@/lib/labels";
 import type { WrongAnswer } from "@/lib/types";
 import { idx } from "@/lib/indexed";
 
@@ -57,7 +57,7 @@ function Item({ w, patch, remove, ds }: { w: WrongAnswer; patch: (qid: string, f
     <div className="card space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="chip bg-slate-100">{STATE_LABEL[w.state]}</span>
-        <span className="text-slate-500">{idx(ds).schools.get(p?.schoolId)?.name ?? "학교 미확인"} · {p?.year} · {examTypeLabel(p?.examType ?? null)} · 원본 {q.displayNumber ?? q.originalNumber}번{p?.isSample ? " · 예시" : ""}</span>
+        <span className="text-slate-500">{sourceName(idx(ds).schools.get(p?.schoolId)?.name, p)} · {p?.year} · {examTypeLabel(p?.examType ?? null)} · 원본 {q.displayNumber ?? q.originalNumber}번{p?.isSample ? " · 예시" : ""}</span>
         <span className="ml-auto text-slate-500">관련 개념: {concepts.map((c) => c!.name).join(", ") || "미지정"}</span>
       </div>
       <QuestionPreview ds={ds} q={q} />
@@ -88,7 +88,7 @@ function Item({ w, patch, remove, ds }: { w: WrongAnswer; patch: (qid: string, f
         <ul className="rounded-lg bg-slate-50 p-2 text-xs">
           {similarQuestions(ds, q).map((h) => {
             const hp = idx(ds).papers.get(h.question.examPaperId);
-            return <li key={h.question.id}>• {idx(ds).schools.get(hp?.schoolId)?.name ?? "학교 미확인"} {hp?.year} 원본 {h.question.displayNumber ?? h.question.originalNumber}번 — {h.reasons.join(", ")}</li>;
+            return <li key={h.question.id}>• {sourceName(idx(ds).schools.get(hp?.schoolId)?.name, hp)} {hp?.year} 원본 {h.question.displayNumber ?? h.question.originalNumber}번 — {h.reasons.join(", ")}</li>;
           })}
           {similarQuestions(ds, q).length === 0 && <li>같은 개념의 다른 기출문제가 아직 없습니다.</li>}
         </ul>

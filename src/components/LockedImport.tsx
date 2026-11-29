@@ -4,10 +4,13 @@
 import { useEffect, useState } from "react";
 import { useData, type UserData } from "@/lib/userdata";
 import { importBundle } from "@/lib/bundle";
+import { useStore } from "@/lib/store";
+import { NATIONAL_EXAM_TYPES } from "@/lib/types";
 import { listLocked, openLocked, WrongPasswordError, type LockedEntry } from "@/lib/locked";
 
 export function LockedImport({ onDone }: { onDone?: () => void }) {
-  const { update } = useData();
+  const { update, saveNow } = useData();
+  const { range, setRange } = useStore();
   const [entries, setEntries] = useState<LockedEntry[] | null>(null);
   const [pw, setPw] = useState("");
   const [useNow, setUseNow] = useState(true);
@@ -23,6 +26,7 @@ export function LockedImport({ onDone }: { onDone?: () => void }) {
     setBusy(true);
     let papers = 0;
     let questions = 0;
+    let national = false;
     try {
       for (const e of entries) {
         const b = await openLocked(e, pw, (t) => setMsg({ tone: "info", text: t }));
@@ -35,14 +39,24 @@ export function LockedImport({ onDone }: { onDone?: () => void }) {
           return {
             ...next,
             questions: next.questions.map((q) =>
-              ids.has(q.examPaperId) && q.concepts.some((c) => c.role === "core") && q.regions.length ? { ...q, analysisStatus: "verified" } : q,
+              ids.has(q.examPaperId) && q.concepts.some((c) => c.role === "core") && q.regions.length && !q.reviewNotes?.some((n) => n.includes("그림이 비어"))
+                ? { ...q, analysisStatus: "verified" }
+                : q,
             ),
           };
         });
+        if ((b.data.papers ?? []).some((p) => p.examType && NATIONAL_EXAM_TYPES.includes(p.examType))) national = true;
         papers += b.data.papers?.length ?? 0;
         questions += b.data.questions?.length ?? 0;
       }
-      setMsg({ tone: "ok", text: `시험지 ${papers}개, 문항 ${questions}개를 불러왔습니다. 이제 시험 범위를 정하고 맞춤 검색에서 보면 됩니다.` });
+      setMsg({ tone: "info", text: "이 브라우저에 저장하는 중…" });
+      await saveNow();
+      // 학평·모평·수능 문항이 들어 있으면 검색에 보이도록 '외부 기출 포함'을 켠다
+      if (national && !range.options.includeNational) setRange({ ...range, options: { ...range.options, includeNational: true } });
+      setMsg({
+        tone: "ok",
+        text: `시험지 ${papers}개, 문항 ${questions}개를 불러왔습니다.${national ? " 학평·모평·수능 문항도 들어 있어 '외부 기출 포함'을 켰습니다." : ""} 이제 시험 범위를 정하고 맞춤 검색에서 보면 됩니다.`,
+      });
       onDone?.();
     } catch (e) {
       setMsg({ tone: "err", text: e instanceof WrongPasswordError ? "비밀번호가 맞지 않습니다." : `불러오지 못했습니다: ${e instanceof Error ? e.message : String(e)}` });

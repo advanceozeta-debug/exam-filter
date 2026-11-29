@@ -27,6 +27,8 @@ interface Ctx {
   user: UserData;
   dataset: Dataset; // 예시 + 사용자 데이터
   update: (fn: (d: UserData) => UserData) => void;
+  /** 미뤄 둔 저장을 지금 바로 끝낸다 (큰 묶음을 불러온 직후 새로고침해도 사라지지 않도록) */
+  saveNow: () => Promise<void>;
   deletePaper: (paperId: string) => Promise<void>;
   replaceAll: (d: UserData) => void;
 }
@@ -99,6 +101,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const update = useCallback((fn: (d: UserData) => UserData) => setUser((d) => fn(d)), []);
+  const saveNow = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+        // 아직 화면에 반영되지 않은 변경까지 포함한 최신 상태를 받아 저장
+        setUser((d) => {
+          idbSet(KEY, d).then(() => resolve(), () => resolve());
+          return d;
+        });
+      }),
+    [],
+  );
   const replaceAll = useCallback((d: UserData) => setUser({ ...emptyUserData(), ...d }), []);
 
   const deletePaper = useCallback(async (paperId: string) => {
@@ -119,7 +134,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const dataset = useMemo(() => (user.showSamples ? mergeDatasets(sampleDataset, user) : mergeDatasets(emptyUserData(), user)), [user]);
 
-  return <DataCtx.Provider value={{ ready, user, dataset, update, deletePaper, replaceAll }}>{children}</DataCtx.Provider>;
+  return <DataCtx.Provider value={{ ready, user, dataset, update, saveNow, deletePaper, replaceAll }}>{children}</DataCtx.Provider>;
 }
 
 export function useData() {

@@ -330,7 +330,7 @@ export function normalizeOcrText(t: string): string {
     .replace(/[［【]/g, "[")
     .replace(/[］】]/g, "]")
     .replace(/[〜∼～]/g, "~")
-    .replace(/^(\s*\[\s*\d{1,2}\s*)[-–—~](\s*\d{1,2}\s*\])/, "$1~$2")
+    .replace(/^(\s*\[\s*\d{1,3}\s*)[-–—~](\s*\d{1,3}\s*\])/, "$1~$2")
     .replace(/[＜]/g, "<")
     .replace(/[＞]/g, ">")
     .replace(/^(\s*)(\d{1,2})\s*[,，]\s+(?=\S)/, "$1$2. ") // '3, 다음' → '3. 다음'

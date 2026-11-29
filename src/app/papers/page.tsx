@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useData, type UserData } from "@/lib/userdata";
-import { SUBJECTS, EXAM_TYPES, subjectMeta, examTypeLabel } from "@/lib/labels";
+import { SUBJECTS, EXAM_TYPES, subjectMeta, examTypeLabel, sourceName } from "@/lib/labels";
 import { hashFile, registerAndAnalyze, suggestCurriculum } from "@/lib/analysis/pipeline";
 import { readBundle, importBundle } from "@/lib/bundle";
 import { LockedImport } from "@/components/LockedImport";
@@ -391,7 +391,7 @@ function Papers() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold">{p.fileName}</p>
                     <p className="text-xs text-slate-500">
-                      {school?.name ?? "학교 미확인"} · {p.grade ? `${school?.schoolLevel === "high" ? "고" : "중"}${p.grade}` : "학년 미확인"} · {p.year ?? "연도 미확인"} · {examTypeLabel(p.examType)} ·{" "}
+                      {sourceName(school?.name, p)} · {p.grade ? `${school?.schoolLevel === "middle" ? "중" : "고"}${p.grade}` : "학년 미확인"} · {p.year ?? "연도 미확인"} · {examTypeLabel(p.examType)} ·{" "}
                       {p.curriculum ? `${p.curriculum} 개정` : "교육과정 미확인"} · {p.pageCount}쪽 · 문항 {qs.length}개 (검토 완료 {reviewed}) · {p.hasAnswerSheet ? "정답표 있음" : "정답 미확인"}
                     </p>
                   </div>
