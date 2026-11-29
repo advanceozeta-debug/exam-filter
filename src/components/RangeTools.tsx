@@ -68,7 +68,7 @@ export function RangeExtractor() {
   const [found, setFound] = useState<{ concepts: string[]; works: string[]; unknownTitles: string[] } | null>(null);
   const [pick, setPick] = useState<Set<string>>(new Set());
 
-  const concepts = dataset.concepts.filter((c) => c.subject === range.subject && c.curriculum === "2022");
+  const concepts = dataset.concepts.filter((c) => c.subject === range.subject && c.curriculum === range.curriculum);
   const works = dataset.works.filter((w) => !w.subject || w.subject === range.subject);
 
   const analyze = (t: string) => {

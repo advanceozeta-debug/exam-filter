@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useData, type UserData } from "@/lib/userdata";
 import { SUBJECTS, EXAM_TYPES, subjectMeta, examTypeLabel } from "@/lib/labels";
 import { hashFile, registerAndAnalyze, suggestCurriculum } from "@/lib/analysis/pipeline";
+import { readBundle, importBundle } from "@/lib/bundle";
 import { ACCEPT_EXT, MAX_FILES, MAX_FILE_MB, guessMeta, isAnswerFile, pairAnswers } from "@/lib/bulk";
 import type { Curriculum, ExamPaper, ExamType, SchoolLevel, Subject } from "@/lib/types";
 
@@ -153,6 +154,23 @@ function Papers() {
       refreshStorage();
     }
     setRunning(false);
+    refreshStorage();
+  };
+
+  const [bundleMsg, setBundleMsg] = useState<string | null>(null);
+  const loadBundles = async (list: FileList | null) => {
+    for (const f of Array.from(list ?? [])) {
+      try {
+        setBundleMsg(`${f.name} 읽는 중…`);
+        const b = await readBundle(f);
+        const apply = await importBundle(b, (n, t) => setBundleMsg(`${b.title ?? f.name}: 페이지 이미지 저장 ${n}/${t}`));
+        update(apply);
+        setBundleMsg(`${b.title ?? f.name}: 시험지 ${b.data.papers?.length ?? 0}개, 문항 ${b.data.questions?.length ?? 0}개를 불러왔습니다. 분석 결과 검토에서 확인해 주세요.`);
+      } catch (e) {
+        setBundleMsg(`${f.name}: 불러오지 못했습니다 (${e instanceof Error ? e.message : String(e)})`);
+        return;
+      }
+    }
     refreshStorage();
   };
 
@@ -336,6 +354,18 @@ function Papers() {
           </div>
         </section>
       )}
+
+      <section className="card flex flex-wrap items-center gap-3">
+        <div className="flex-1">
+          <p className="font-bold">분석 묶음 파일 불러오기</p>
+          <p className="text-xs text-slate-500">미리 분석해 둔 시험지 묶음(.json)을 한 번에 넣습니다. 페이지 이미지·문항·지문·보기·정답이 함께 들어 있고, 이 브라우저에만 저장됩니다.</p>
+          {bundleMsg && <p className="mt-1 text-xs text-emerald-700">{bundleMsg}</p>}
+        </div>
+        <label className="btn-ghost cursor-pointer">
+          묶음 파일 선택 (여러 개 가능)
+          <input type="file" multiple accept=".json,application/json" className="hidden" onChange={(e) => { loadBundles(e.target.files); e.target.value = ""; }} />
+        </label>
+      </section>
 
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
         분석 방식: PDF 텍스트 또는 OCR로 글자와 위치를 읽고, 문항 번호·[1~3] 지시문·&lt;보기&gt;·&lsquo;윗글&rsquo; 같은 표현으로 구조를 나눕니다(규칙 기반).

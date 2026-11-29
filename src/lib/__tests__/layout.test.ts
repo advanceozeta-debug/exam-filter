@@ -183,3 +183,15 @@ describe("원문자 복원 (분석용 텍스트)", () => {
     expect(restoreChoiceMarks("서술형 (1) 답")).toBe("서술형 (1) 답");
   });
 });
+
+import { parseInstruction } from "../analysis/layout";
+describe("지시문 범위 형식", () => {
+  it("여러 학교 형식", () => {
+    expect(parseInstruction("[1～2] 다음 글을 읽고 물음에 답하시오.")).toEqual({ range: [1, 2] });
+    expect(parseInstruction("[선택형 1~6, 서답형 1~3] 다음 글을 읽고")).toEqual({ range: [1, 6], writtenRange: [1, 3] });
+    expect(parseInstruction("[선택형 21, 서답형 3] 다음 글을 읽고")).toEqual({ range: [21, 21], writtenRange: [3, 3] });
+    expect(parseInstruction("※ 다음 글을 읽고 물음에 답하시오. (선택형 4-6)")).toEqual({ range: [4, 6] });
+    expect(parseInstruction("※ <보기>를 바탕으로 5번과 6번, 두 물음에 답하시오.")).toEqual({ range: [5, 6] });
+    expect(parseInstruction("2. 윗글을 바탕으로 <보기>를")).toBeNull();
+  });
+});

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useStore, defaultRange } from "@/lib/store";
 import { useData } from "@/lib/userdata";
+import { sampleDataset } from "@/lib/sample-data";
 import { RangeExtractor, PageRangePicker } from "@/components/RangeTools";
 import { rangeConflicts } from "@/lib/matching";
 import { SUBJECTS, EXAM_TYPES, subjectMeta } from "@/lib/labels";
@@ -20,7 +21,7 @@ export default function RangePage() {
   if (!ready || !dataReady) return null;
 
   const meta = subjectMeta(range.subject);
-  const concepts = ds.concepts.filter((c) => c.subject === range.subject && c.curriculum === "2022" && c.schoolLevel === range.schoolLevel);
+  const concepts = ds.concepts.filter((c) => c.subject === range.subject && c.curriculum === range.curriculum && c.schoolLevel === range.schoolLevel);
   const units = [...new Set(concepts.map((c) => c.unit))];
   // 작품/본문은 해당 과목 시험지에 등장한 것만 (국어·영어)
   const works = ds.works.filter((w) =>
@@ -73,7 +74,7 @@ export default function RangePage() {
             <label className="label">학교</label>
             <select className="field" value={range.schoolId ?? ""} onChange={(e) => update({ schoolId: e.target.value || null })}>
               <option value="">선택 안 함</option>
-              {ds.schools.map((s) => <option key={s.id} value={s.id}>{s.name}{s.id.startsWith("SCH-") ? " (예시)" : ""}</option>)}
+              {ds.schools.map((s) => <option key={s.id} value={s.id}>{s.name}{sampleDataset.schools.some((x) => x.id === s.id) ? " (예시)" : ""}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -105,7 +106,10 @@ export default function RangePage() {
           </div>
           <div>
             <label className="label">적용 교육과정</label>
-            <input className="field bg-slate-50" value="2022 개정 (기본)" readOnly />
+            <select className="field" value={range.curriculum} onChange={(e) => update({ curriculum: e.target.value as ExamRange["curriculum"], base: { conceptIds: [], workIds: range.base.workIds }, additional: { ...range.additional, conceptIds: [] }, excluded: { ...range.excluded, conceptIds: [] } })}>
+              <option value="2022">2022 개정 (기본)</option>
+              <option value="2015">2015 개정 (2026년 고3 등 아직 2015 개정을 배우는 학년)</option>
+            </select>
           </div>
           <div>
             <label className="label">교과서 출판사</label>

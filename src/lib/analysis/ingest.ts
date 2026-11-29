@@ -61,7 +61,10 @@ async function ingestPdf(file: Blob, onProgress: Progress, opts: IngestOptions):
     // 텍스트 레이어
     const tc = await page.getTextContent();
     type Item = { str: string; transform: number[]; width: number };
-    const items = (tc.items as Item[]).filter((it) => typeof it.str === "string" && it.str.trim());
+    const items = (tc.items as Item[])
+      .filter((it) => typeof it.str === "string" && it.str.trim())
+      // 대각선 워터마크(학교 이름 등)처럼 회전된 글자는 뺀다
+      .filter((it) => Math.abs(it.transform[1]) < Math.abs(it.transform[0]) * 0.05 && Math.abs(it.transform[2]) < Math.abs(it.transform[3]) * 0.05);
     const chars = items.reduce((n, it) => n + it.str.trim().length, 0);
 
     let lines: OcrLine[];
@@ -212,7 +215,15 @@ export function groupWordsIntoLines(
     let cur: typeof words = [];
     for (const w of r.items) {
       const prev = cur[cur.length - 1];
-      if (prev && w.x - (prev.x + prev.w) > Math.max(r.h, 1) * 2.5) {
+      const gap = prev ? w.x - (prev.x + prev.w) : 0;
+      // 큰 간격(표·2단 사이) 또는 페이지 가운데(단 경계)를 건너는 간격이면 다른 줄
+      const crossesMiddle = prev && prev.x + prev.w < W * 0.52 && w.x > W * 0.48 && gap > Math.max(r.h, 1) * 0.3;
+      // 문항 번호('1.')·선택지 표시(①)만 있는 조각 뒤의 내어쓰기 간격은 같은 줄로 본다
+      const curText = cur.map((c) => c.text).join("");
+      // '<보'와 '기>'처럼 자간이 넓어 떨어진 보기 제목도 한 줄로
+      const isLabel = /^\s*(\d{1,2}\s*[.．)]|[①-⑤]|\(\d\)|(서답형|서술형|논술형)\s*\d{1,2}\.?)\s*$/.test(curText) || (/[<〈＜《([［【]\s*보\s*$/.test(curText) && /^\s*기/.test(w.text));
+      const labelGap = isLabel && gap < Math.max(r.h, 1) * 4 && (!crossesMiddle || (prev && prev.x > W * 0.4));
+      if (prev && !labelGap && (gap > Math.max(r.h, 1) * 1.5 || crossesMiddle)) {
         lines.push({ items: cur });
         cur = [];
       }

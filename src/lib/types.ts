@@ -93,6 +93,7 @@ export interface Passage {
   isCommon: boolean;
   instructionText?: string; // 원본 지시문 그대로
   instructionRange?: [number, number];
+  instructionWrittenRange?: [number, number]; // [선택형 1~6, 서답형 1~3]의 서답형 범위
   instructionRegion?: SourceRegion; // 지시문 줄 위치 (검토 화면 노란색 표시)
   previewText: string; // 1단계: 원본 이미지 대신 표시할 텍스트
   regions: SourceRegion[];

@@ -111,8 +111,22 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
       coreAs2022.push(null);
       continue;
     }
-    if (concept.curriculum === "2022") {
+    if (concept.curriculum === range.curriculum) {
       coreAs2022.push(concept.id);
+      continue;
+    }
+    // 시험 범위가 2015 개정이면 2022 개념을 대응표로 거꾸로 찾는다
+    if (range.curriculum === "2015" && concept.curriculum === "2022") {
+      const back = ds.mappings.find((x) => x.newConceptId === concept.id);
+      if (!back) {
+        add("4. 호환성", "review_required", `'${concept.name}'(2022)의 2015 개정 대응 자료가 없습니다.`);
+        compatibility = worse(compatibility, "review_required");
+        coreAs2022.push(null);
+      } else {
+        if (back.compatibility !== "compatible") compatibility = worse(compatibility, back.compatibility);
+        add("4. 호환성", back.compatibility === "compatible" ? "info" : back.compatibility === "incompatible" ? "out_of_range" : back.compatibility, `'${concept.name}' → 2015 대응: ${back.rationale}`);
+        coreAs2022.push(back.compatibility === "incompatible" ? null : back.oldConceptId);
+      }
       continue;
     }
     const m = ds.mappings.find((x) => x.oldConceptId === concept.id);

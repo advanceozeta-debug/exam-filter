@@ -36,8 +36,37 @@ interface PLine extends OcrLine {
 }
 
 const RE_RANGE = /^\s*[\[［(]\s*(\d{1,2})\s*[~∼～〜\-–—]\s*(\d{1,2})\s*[\]］)]/;
-const RE_Q = /^\s*(\d{1,2})\s*([.．。)])\s*(?=\S)/;
-const RE_ESSAY = /^\s*[\[<〈(［]?\s*서\s*술\s*형\s*(\d{1,2})\s*[\]>〉)］.]?/;
+// '2.7~3.3' 같은 소수는 문항 번호가 아니다
+const RE_Q = /^\s*(\d{1,2})\s*([.．。)])(?!\d)\s*(?=\S)/;
+const RE_QUESTION_LIKE = /\?|？|\[\s*\d+(\.\d+)?\s*점\s*\]|것은|고르|시오|하시오|쓰시오/;
+const RE_ESSAY = /^\s*[\[<〈(［]?\s*(서\s*술\s*형|서\s*답\s*형|논\s*술\s*형)\s*(\d{1,2})\s*[\]>〉)］.]?/;
+const DASH = "[~∼～〜\\-–—]";
+const RE_INSTR_MIXED = new RegExp(`^\\s*[\\[［(]\\s*(?:(?:선택형|객관식)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*,?\\s*(?:(?:서답형|서술형|논술형)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*[\\]］)]`);
+/** 지시문 범위: [1~3], [선택형 1~6, 서답형 1~3], [서답형 2] 등 */
+export function parseInstruction(t: string): { range?: [number, number]; writtenRange?: [number, number] } | null {
+  const plain = t.match(RE_RANGE);
+  if (plain) {
+    const a = Number(plain[1]);
+    const b = Number(plain[2]);
+    return a <= b && b - a < 15 ? { range: [a, b] } : null;
+  }
+  let m = t.match(RE_INSTR_MIXED);
+  // '※ 다음 글을 읽고 물음에 답하시오. (선택형 4-6)'처럼 범위가 끝 괄호에 있는 형식
+  if ((!m || (!m[1] && !m[3])) && /^\s*※?\s*(다음|<\s*보\s*기|\[\s*보\s*기|위)/.test(t)) {
+    const tail = t.match(new RegExp(`[(（]\\s*(?:(?:선택형|객관식)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*,?\\s*(?:(?:서답형|서술형|논술형)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*[)）]\\s*$`));
+    if (tail && (tail[1] || tail[3])) m = tail;
+    else {
+      const nums = t.match(/(\d{1,2})\s*번\s*(?:과|와|,|~|∼|～|-|부터)\s*(\d{1,2})\s*번/);
+      if (nums && /물음|답하시오/.test(t)) return { range: [Number(nums[1]), Number(nums[2])] };
+    }
+  }
+  if (!m || (!m[1] && !m[3])) return null;
+  const out: { range?: [number, number]; writtenRange?: [number, number] } = {};
+  if (m[1]) out.range = [Number(m[1]), Number(m[2] ?? m[1])];
+  if (m[3]) out.writtenRange = [Number(m[3]), Number(m[4] ?? m[3])];
+  if (out.range && (out.range[0] > out.range[1] || out.range[1] - out.range[0] >= 15)) return null;
+  return out;
+}
 const RE_LOOSE_INSTR = /^\s*다음\s*(글|자료|그래프|표|그림|실험|대화|\(가\))[^.?]*(물음에\s*답|답하시오)/;
 // <보기> 표시: 괄호 모양이 여러 가지이고 OCR이 괄호를 다른 글자로 읽는 경우도 있다
 const RE_BOGI_AT_START = /^\s*[-─━=~·]*\s*[<〈＜《(（[［【「く{]?\s*보\s*기\s*[>〉＞》)）\]］】」}]?\s*[-─━=~·]*\s*/;
@@ -52,7 +81,7 @@ const RE_GANADA_ITEM = /^\s*[ㄱㄴㄷㄹㅁ]\s*[.．,)]/;
 const RE_CHOICE = /[①②③④⑤]/;
 const RE_REF = /(윗\s*글|위\s*글|위의\s*글|위\s*자료|위의\s*자료|위\s*그래프|위\s*표|위\s*그림|위\s*실험|위\s*대화|\(\s*[가나다라]\s*\))/;
 const RE_PRIVACY = /(성\s*명|이\s*름|학\s*번|반\s*[:：]?\s*번|수\s*험\s*번\s*호)/;
-const RE_FOOTER = /^\s*[-–]?\s*\d{1,2}\s*[-–]?\s*$|^\s*\d{1,2}\s*\/\s*\d{1,2}\s*$/;
+const RE_FOOTER = /^\s*[-–]?\s*\d{1,2}\s*[-–]?\s*$|^\s*\d{1,2}\s*\/\s*\d{1,2}\s*$|저작권은.*있습니다|\(\s*\d{1,2}\s*\/\s*\d{1,2}\s*\)\s*$|수고하셨습니다/;
 const RE_DEP = /(\d{1,2})\s*번\s*(에서|의)\s*(구한|얻은|결과|답|값)/g;
 const RE_TITLE = /「\s*([^」]{1,40})\s*」|『\s*([^』]{1,40})\s*』/g;
 const KO_COUNT: Record<string, number> = { 두: 2, 세: 3, 네: 4, 다섯: 5 };
@@ -67,14 +96,22 @@ export function assignColumns(page: PageInput): PLine[] {
   const twoCol = ls.length >= 6 && rightStarts.length >= Math.max(3, ls.length * 0.15) && leftNarrow.length >= 3;
   let boundary = 0.5;
   if (twoCol) {
-    const leftMaxEnd = Math.max(...leftNarrow.map((l) => l.x + l.w));
-    const rightMin = Math.min(...rightStarts.map((l) => l.x));
-    boundary = Math.min(Math.max((leftMaxEnd + rightMin) / 2, 0.45), 0.55);
+    // 오른쪽 단의 왼쪽 끝: 가장 많이 나오는 시작 위치(최빈값)를 기준으로 한다 (들여쓰기·긴 줄에 흔들리지 않게)
+    const hist = new Map<number, number>();
+    for (const l of rightStarts) {
+      const k = Math.round(l.x * 200);
+      hist.set(k, (hist.get(k) ?? 0) + 1);
+    }
+    const mode = [...hist.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0] / 200;
+    const rightMin = Math.min(...rightStarts.filter((l) => l.x >= mode - 0.03).map((l) => l.x));
+    const leftEnds = leftNarrow.map((l) => l.x + l.w).filter((e) => e < rightMin);
+    const leftMaxEnd = leftEnds.length ? Math.max(...leftEnds) : rightMin - 0.02;
+    boundary = Math.min(Math.max((leftMaxEnd + rightMin) / 2, 0.42), 0.58);
   }
   return ls.map((l) => {
     if (!twoCol) return { ...l, page: page.index, col: 0, colX0: 0, colX1: 1 };
-    if (l.x < boundary && l.x + l.w > boundary + 0.05) return { ...l, page: page.index, col: -1, colX0: 0, colX1: 1 };
-    return l.x >= boundary - 0.01
+    if (l.x < boundary - 0.03 && l.x + l.w > boundary + 0.05) return { ...l, page: page.index, col: -1, colX0: 0, colX1: 1 };
+    return l.x >= boundary - 0.03
       ? { ...l, page: page.index, col: 1, colX0: boundary, colX1: 1 }
       : { ...l, page: page.index, col: 0, colX0: 0, colX1: boundary };
   });
@@ -97,7 +134,7 @@ export function readingOrder(pages: PageInput[]): PLine[] {
 
 type Block =
   | { kind: "header"; lines: PLine[] }
-  | { kind: "passage"; lines: PLine[]; range?: [number, number]; countHint?: number; loose: boolean }
+  | { kind: "passage"; lines: PLine[]; range?: [number, number]; writtenRange?: [number, number]; countHint?: number; loose: boolean }
   | { kind: "question"; lines: PLine[]; number: number; label: string; essay: boolean };
 
 export function analyzeLayout(
@@ -109,6 +146,10 @@ export function analyzeLayout(
   const paperNotes: string[] = [];
   const privacy: Record<number, SourceRegion[]> = {};
 
+  // 0) 첫 쪽에서 시험 내용이 시작되는 높이 (지시문·문항 번호가 처음 나오는 곳)
+  const firstPageIdx = Math.min(...pages.map((p) => p.index));
+  const starts = lines.filter((l) => l.page === firstPageIdx && (parseInstruction(l.text.trim()) || RE_Q.test(l.text) || RE_LOOSE_INSTR.test(l.text.trim())) && !/^\s*\d{1,2}\.\d/.test(l.text));
+  const firstStartY = starts.length ? Math.min(...starts.map((l) => l.y)) : 0;
   // 1) 개인정보 줄 (첫 페이지 상단)과 바닥글 분리
   const body: PLine[] = [];
   const footerTop: Record<number, number> = {};
@@ -116,6 +157,10 @@ export function analyzeLayout(
     if (l.page === Math.min(...pages.map((p) => p.index)) && l.y < 0.25 && RE_PRIVACY.test(l.text)) {
       (privacy[l.page] ??= []).push({ page: l.page, x: Math.max(0, l.x - 0.01), y: Math.max(0, l.y - 0.005), width: Math.min(1, l.colX1 - l.x + 0.01), height: l.h + 0.01 });
     }
+    // 쪽 위쪽의 쪽 번호
+    if (l.y < 0.05 && /^\s*\d{1,2}\s*$/.test(l.text)) continue;
+    // 첫 쪽 머리글(시험 정보 표): 첫 지시문·문항보다 위에 있는 줄
+    if (l.page === firstPageIdx && l.y < firstStartY - 0.004) continue;
     if (l.y > 0.88 && RE_FOOTER.test(l.text)) {
       footerTop[l.page] = Math.min(footerTop[l.page] ?? 1, l.y);
       continue;
@@ -128,39 +173,44 @@ export function analyzeLayout(
   // 2) 블록 나누기
   const blocks: Block[] = [{ kind: "header", lines: [] }];
   let expected = 1;
+  const seenNums = new Set<number>();
+  const seenEssay = new Set<number>();
+  const firstPage = Math.min(...pages.map((p) => p.index));
   for (const l of body) {
     const t = l.text.trim();
-    const range = t.match(RE_RANGE);
+    const instr = parseInstruction(t);
     const essay = t.match(RE_ESSAY);
     const q = t.match(RE_Q);
     const cur = blocks[blocks.length - 1];
-    if (range) {
-      const a = Number(range[1]);
-      const b = Number(range[2]);
-      if (a <= b && b - a < 10) {
-        blocks.push({ kind: "passage", lines: [l], range: [a, b], loose: false });
+    if (instr) {
+      blocks.push({ kind: "passage", lines: [l], range: instr.range, writtenRange: instr.writtenRange, loose: false });
+      continue;
+    }
+    // 서답형·서술형 문항 (표지의 '서답형' 표 칸 같은 숫자 없는 말은 제외)
+    if (essay && !(l.page === firstPage && l.y < 0.13)) {
+      const n = Number(essay[2]);
+      const word = essay[1].replace(/\s/g, "");
+      if (!seenEssay.has(n)) {
+        seenEssay.add(n);
+        blocks.push({ kind: "question", lines: [l], number: 100 + n, label: `${word} ${n}`, essay: true });
         continue;
       }
-    }
-    if (essay && t.length > 4) {
-      const n = Number(essay[1]);
-      blocks.push({ kind: "question", lines: [l], number: 100 + n, label: `서술형 ${n}`, essay: true });
-      continue;
     }
     if (q) {
       const n = Number(q[1]);
       // 번호가 앞 번호 다음이거나 크게 벗어나지 않을 때만 새 문항으로 인정 (본문 속 '3. ' 같은 오인 방지)
-      let plausible = n >= 1 && n <= 60 && n >= expected - 1 && n <= expected + 3;
+      // 이미 나온 번호는 다시 문항으로 보지 않는다 (지문·보기 속 '1. 2. 3.' 목록)
+      let plausible = n >= 1 && n <= 60 && !seenNums.has(n) && ((n >= expected - 1 && n <= expected + 3) || (RE_QUESTION_LIKE.test(t) && n <= expected + 8));
       // '3)'은 OCR이 선택지 ③을 잘못 읽은 경우가 많다: 바로 다음 번호이고 선택지 흔적이 없을 때만 문항으로 본다
       if (q[2] === ")") {
         const rest = t.slice(q[0].length);
         const choiceLike = /[@®©①②③④⑤]|\(\d\)|\s\d\)\s/.test(rest) || (cur.kind === "question" && /[①②③@®©]|\d\)/.test(cur.lines.map((x) => x.text).join(" ")) && n <= 5);
         plausible = plausible && n === expected && !choiceLike;
       }
-      const inPassageHead = cur.kind === "passage" && cur.lines.length <= 1;
-      if (plausible && !inPassageHead) {
+      if (plausible) {
         blocks.push({ kind: "question", lines: [l], number: n, label: `${n}`, essay: false });
-        expected = n + 1;
+        seenNums.add(n);
+        expected = Math.max(expected, n + 1);
         continue;
       }
     }
@@ -195,8 +245,12 @@ export function analyzeLayout(
       const bottom = next ? next.y - 0.004 : col === -1 ? lastBottom + 0.01 : Math.min(COL_BOTTOM, (footerTop[page] ?? 1) - 0.006);
       const pad = 0.008;
       // 단 구분선이 들어가지 않도록 경계에서 조금 띄운다
-      const x = Math.max(0, colX0 + (col === 1 ? 0.01 : 0.02));
-      const x1 = Math.min(1, colX1 - (col === 0 ? 0.01 : 0.02));
+      // 단 경계 추정이 글자보다 안쪽이면 글자가 잘리므로, 이 단에 실제로 있는 글자의 끝까지는 넓힌다
+      const colLines = body.filter((l) => l.page === page && l.col === col);
+      const inkX0 = Math.min(...colLines.map((l) => l.x));
+      const inkX1 = Math.max(...colLines.map((l) => l.x + l.w));
+      const x = Math.max(0, Math.min(colX0 + (col === 1 ? 0.01 : 0.02), inkX0 - 0.008));
+      const x1 = Math.min(1, Math.max(colX1 - (col === 0 ? 0.01 : 0.02), inkX1 + 0.008));
       regs.push({ page, x, y: Math.max(0, top - pad), width: x1 - x, height: Math.max(0.01, Math.min(1, bottom) - Math.max(0, top - pad)), order: order++ });
     }
     return regs;
@@ -223,7 +277,7 @@ export function analyzeLayout(
       titles.forEach((t) => !workId && unknownTitles.add(t));
       const passage: Passage = {
         id, examPaperId: paperId, passageType: "nonfiction", workId, isCommon: true,
-        instructionText: firstLine, instructionRange: b.range, previewText: text.slice(0, 400), regions: regionsOf(bi),
+        instructionText: firstLine, instructionRange: b.range, instructionWrittenRange: b.writtenRange, previewText: text.slice(0, 400), regions: regionsOf(bi),
         instructionRegion: { page: b.lines[0].page, x: b.lines[0].x - 0.005, y: b.lines[0].y - 0.004, width: b.lines[0].w + 0.01, height: b.lines[0].h + 0.008 },
       };
       if (workId) passage.passageType = "literature";
@@ -241,12 +295,13 @@ export function analyzeLayout(
     const n = b.number;
 
     // 공통 지문 연결
-    const ranged = passageMeta.filter((m) => m.block.range && n >= m.block.range[0] && n <= m.block.range[1]);
+    const inR = (r: [number, number] | undefined, k: number) => !!r && k >= r[0] && k <= r[1];
+    const ranged = passageMeta.filter((m) => (n < 100 ? inR(m.block.range, n) : inR(m.block.writtenRange, n - 100)));
     for (const m of ranged) {
       refs.push({ targetType: "passage", targetId: m.passage.id, required: true, reviewStatus: "confirmed", rationale: `지시문 ${m.passage.instructionText?.match(RE_RANGE)?.[0] ?? ""}의 적용 범위` });
       m.linked++;
     }
-    if (!ranged.length && lastPassage && !lastPassage.block.range) {
+    if (!ranged.length && lastPassage && !lastPassage.block.range && !lastPassage.block.writtenRange) {
       const lp: (typeof passageMeta)[number] = lastPassage;
       const hint = lp.block.countHint;
       if (hint && lp.linked < hint) {
@@ -326,9 +381,15 @@ export function analyzeLayout(
 
   // 지시문 범위 안의 번호가 실제로 있는지
   for (const m of passageMeta) {
-    if (m.block.range) {
-      const [a, c] = m.block.range;
-      for (let k = a; k <= c; k++) if (!seenNumbers.has(k)) paperNotes.push(`지시문 [${a}~${c}]의 ${k}번 문항을 찾지 못했습니다.`);
+    if (m.block.range || m.block.writtenRange) {
+      if (m.block.range) {
+        const [a, c] = m.block.range;
+        for (let k = a; k <= c; k++) if (!seenNumbers.has(k)) paperNotes.push(`지시문 ${m.passage.instructionText?.match(/^[^\]］)]*[\]］)]/)?.[0] ?? ""}의 ${k}번 문항을 찾지 못했습니다.`);
+      }
+      if (m.block.writtenRange) {
+        const [a, c] = m.block.writtenRange;
+        for (let k = a; k <= c; k++) if (!seenNumbers.has(100 + k)) paperNotes.push(`지시문의 서답형 ${k}번 문항을 찾지 못했습니다.`);
+      }
     } else if (m.linked === 0) {
       paperNotes.push(`'${m.passage.instructionText}' 지시문에 연결된 문항을 찾지 못했습니다.`);
     }
