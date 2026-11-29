@@ -23,6 +23,8 @@ export default function GrammarPage() {
   const [mode, setMode] = useState<Mode>("one");
   const [pos, setPos] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
+  // 휴대폰에서는 유형 칸이 화면을 다 차지하므로 하나 고르면 접는다 (컴퓨터에서는 늘 펼쳐 둠)
+  const [picker, setPicker] = useState(false);
 
   const setting = grammarSetting(range);
   const results = useMemo(() => grammarCandidates(ds, range), [ds, range]);
@@ -70,10 +72,25 @@ export default function GrammarPage() {
             일부 포함도
           </label>}
         </div>
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          <UnitChip on={unit === null} onClick={() => { setUnit(null); setPos(0); }} label={`전체 ${total}`} />
-          {groups.map((g) => (
-            <UnitChip key={g.key} on={unit === g.key} onClick={() => { setUnit(g.key); setPos(0); }} label={`${g.name} ${g.results.length}`} />
+        {/* 유형을 한 줄로 늘어놓지 않고 단원별 칸으로 나눠 한눈에 보이게 */}
+        <div className="flex items-center justify-between gap-2">
+          <UnitChip on={unit === null} onClick={() => { setUnit(null); setPos(0); setPicker(false); }} label={`전체 ${total}문항`} />
+          <button className="truncate text-xs text-slate-600 sm:pointer-events-none" onClick={() => setPicker(!picker)}>
+            {unit ? <>지금: <b className="text-emerald-700">{groups.find((g) => g.key === unit)?.name}</b></> : "유형 고르기"}
+            <span className="ml-1 font-bold text-emerald-700 sm:hidden">{picker ? "접기 ▴" : "바꾸기 ▾"}</span>
+          </button>
+        </div>
+        <div className={`${picker ? "grid" : "hidden"} gap-1.5 sm:grid sm:grid-cols-2 lg:grid-cols-3`}>
+          {[...new Set(groups.map((g) => g.unitName))].map((un) => (
+            <div key={un} className="rounded-lg bg-slate-50 px-2 py-1.5">
+              <p className="mb-1 text-[11px] font-bold text-slate-500">{un}</p>
+              <div className="flex flex-wrap gap-1">
+                {groups.filter((g) => g.unitName === un).map((g) => (
+                  <UnitChip key={g.key} on={unit === g.key} onClick={() => { setUnit(unit === g.key ? null : g.key); setPos(0); setPicker(false); }}
+                    label={`${g.name.replace(/^기타 .*/, "기타")} ${g.results.length}`} />
+                ))}
+              </div>
+            </div>
           ))}
         </div>
         {source !== "school" && !range.options.includeNational && (
@@ -122,7 +139,7 @@ function Seg<T extends string>({ value, onChange, items }: { value: T; onChange:
 
 function UnitChip({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
   return (
-    <button onClick={onClick} className={`chip shrink-0 whitespace-nowrap ${on ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700"}`}>
+    <button onClick={onClick} className={`chip shrink-0 whitespace-nowrap border ${on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white text-slate-700"}`}>
       {label}
     </button>
   );
