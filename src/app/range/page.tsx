@@ -87,7 +87,12 @@ export default function RangePage() {
             </div>
             <div>
               <label className="label">학년</label>
-              <select className="field" value={range.grade} onChange={(e) => update({ grade: Number(e.target.value) })}>
+              <select className="field" value={range.grade} onChange={(e) => {
+                const grade = Number(e.target.value);
+                // 학년을 바꾸면 올해 그 학년이 배우는 교육과정으로 맞춘다 (2022 개정: 2025년 1학년 → 2026년 1~2학년 → 2027년 전 학년)
+                const cur = new Date().getFullYear() >= 2024 + grade ? "2022" : "2015";
+                update(cur === range.curriculum ? { grade } : { grade, curriculum: cur, base: { conceptIds: [], workIds: range.base.workIds }, additional: { ...range.additional, conceptIds: [] }, excluded: { ...range.excluded, conceptIds: [] } });
+              }}>
                 {[1, 2, 3].map((g) => <option key={g} value={g}>{g}학년</option>)}
               </select>
             </div>
@@ -110,6 +115,7 @@ export default function RangePage() {
               <option value="2022">2022 개정 (기본)</option>
               <option value="2015">2015 개정 (2026년 고3 등 아직 2015 개정을 배우는 학년)</option>
             </select>
+            <p className="mt-1 text-[11px] text-slate-500">학년을 고르면 올해 그 학년이 배우는 교육과정으로 자동으로 바뀝니다.</p>
           </div>
           <div>
             <label className="label">교과서 출판사</label>

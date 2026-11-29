@@ -99,6 +99,28 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
   }
 
   // 4. 2022 개정과의 호환성 + 개념을 2022 기준 ID로 변환
+  /**
+   * 다른 교육과정의 개념인데 대응표가 없을 때:
+   * 시험 범위에 이름이 같은 개념이 있으면 같은 개념일 수 있으니 '확인 필요',
+   * 없으면 범위와 관계없는 개념으로 보고 '범위 외' (대응표가 없다는 이유만으로 확인 필요가 쏟아지지 않도록)
+   */
+  const rangeConcepts = [...range.base.conceptIds, ...range.additional.conceptIds];
+  const norm = (t: string) => t.replace(/[\s·()（）,]/g, "");
+  const noMapping = (concept: { id: string; name: string; curriculum: string }) => {
+    const same = rangeConcepts.find((id) => {
+      const rc = ds.concepts.find((x) => x.id === id);
+      return rc && norm(rc.name) === norm(concept.name);
+    });
+    if (same) {
+      add("4. 호환성", "review_required", `'${concept.name}'(${concept.curriculum} 개정)은 시험 범위의 같은 이름 개념과 같은지 대응 자료가 없어 확인이 필요합니다.`);
+      compatibility = worse(compatibility, "review_required");
+      coreAs2022.push(same);
+    } else {
+      add("4. 호환성", "info", `'${concept.name}'은(는) ${concept.curriculum} 개정 개념이고, 시험 범위(${range.curriculum} 개정)에 대응하는 개념이 없습니다.`);
+      compatibility = worse(compatibility, "review_required");
+      coreAs2022.push(`__unmapped__${concept.id}`);
+    }
+  };
   const core = q.concepts.filter((c) => c.role === "core");
   const prereq = q.concepts.filter((c) => c.role === "prerequisite");
   const coreAs2022: (string | null)[] = [];
@@ -119,9 +141,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
     if (range.curriculum === "2015" && concept.curriculum === "2022") {
       const back = ds.mappings.find((x) => x.newConceptId === concept.id);
       if (!back) {
-        add("4. 호환성", "review_required", `'${concept.name}'(2022)의 2015 개정 대응 자료가 없습니다.`);
-        compatibility = worse(compatibility, "review_required");
-        coreAs2022.push(null);
+        noMapping(concept);
       } else {
         if (back.compatibility !== "compatible") compatibility = worse(compatibility, back.compatibility);
         add("4. 호환성", back.compatibility === "compatible" ? "info" : back.compatibility === "incompatible" ? "out_of_range" : back.compatibility, `'${concept.name}' → 2015 대응: ${back.rationale}`);
@@ -131,9 +151,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
     }
     const m = ds.mappings.find((x) => x.oldConceptId === concept.id);
     if (!m) {
-      add("4. 호환성", "review_required", `'${concept.name}'의 2015→2022 대응 자료가 없습니다.`);
-      compatibility = worse(compatibility, "review_required");
-      coreAs2022.push(null);
+      noMapping(concept);
     } else if (m.compatibility === "incompatible") {
       add("4. 호환성", "out_of_range", `'${concept.name}'은(는) 2022 개정에서 호환되지 않습니다: ${m.rationale}`);
       compatibility = worse(compatibility, "incompatible");
@@ -154,7 +172,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
 
   // 5·7·8. 핵심 출제 개념이 최종 시험 범위에 포함되는지 (추가 범위 반영, 제외 범위 우선)
   const eff = effectiveRange(range);
-  const nameOf = (id: string) => ds.concepts.find((x) => x.id === id)?.name ?? id;
+  const nameOf = (id: string) => { const k = id.replace(/^__unmapped__/, ""); return ds.concepts.find((x) => x.id === k)?.name ?? k; };
   if (core.length === 0) {
     add("5. 핵심 개념", "review_required", "핵심 출제 개념이 분석되지 않았습니다.");
   } else {
