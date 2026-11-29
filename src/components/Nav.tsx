@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/external", label: "외부 기출" },
   { href: "/range", label: "시험 범위" },
   { href: "/search", label: "맞춤 검색" },
+  { href: "/grammar", label: "문법 모아 보기" },
   { href: "/workbook", label: "나의 문제집" },
   { href: "/curriculum", label: "교육과정" },
   { href: "/trends", label: "출제 경향" },
