@@ -1,6 +1,7 @@
 // 실전 모의고사 구성 (기획서 14-3): 기존 기출문제만 조합한다. 부족하면 부족한 수를 알린다.
 
 import type { Dataset, Difficulty, Question } from "./types";
+import { idx } from "./indexed";
 
 export interface MockSettings {
   count: number;
@@ -27,10 +28,10 @@ export function composeMock(ds: Dataset, candidateIds: string[], st: MockSetting
   const rand = rng(st.seed ?? Date.now() % 2147483647);
   const notes: string[] = [];
   let pool = candidateIds
-    .map((id) => ds.questions.find((q) => q.id === id))
+    .map((id) => idx(ds).questions.get(id))
     .filter((q): q is Question => !!q)
     .filter((q) => {
-      const y = ds.papers.find((p) => p.id === q.examPaperId)?.year;
+      const y = idx(ds).papers.get(q.examPaperId)?.year;
       return (!st.yearFrom || !y || y >= st.yearFrom) && (!st.yearTo || !y || y <= st.yearTo);
     });
   pool = pool.sort(() => rand() - 0.5);

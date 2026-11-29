@@ -9,6 +9,7 @@ import { similarQuestions } from "@/lib/similar";
 import { QuestionPreview } from "@/components/QuestionPreview";
 import { examTypeLabel } from "@/lib/labels";
 import type { WrongAnswer } from "@/lib/types";
+import { idx } from "@/lib/indexed";
 
 const STATE_LABEL: Record<WrongAnswer["state"], string> = { todo: "복습 전", reviewing: "복습 중", done: "완료" };
 
@@ -40,12 +41,12 @@ export default function WrongPage() {
 }
 
 function Item({ w, patch, remove, ds }: { w: WrongAnswer; patch: (qid: string, f: Partial<WrongAnswer>) => void; remove: () => void; ds: ReturnType<typeof useData>["dataset"] }) {
-  const q = ds.questions.find((x) => x.id === w.questionId)!;
-  const p = ds.papers.find((x) => x.id === q.examPaperId);
+  const q = idx(ds).questions.get(w.questionId)!;
+  const p = idx(ds).papers.get(q.examPaperId);
   const [retry, setRetry] = useState(false);
   const [ans, setAns] = useState("");
   const [showSimilar, setShowSimilar] = useState(false);
-  const concepts = q.concepts.map((c) => ds.concepts.find((x) => x.id === c.conceptId)).filter(Boolean);
+  const concepts = q.concepts.map((c) => idx(ds).concepts.get(c.conceptId)).filter(Boolean);
   const check = () => {
     const result: "correct" | "wrong" | "unknown" = !q.originalAnswer ? "unknown" : ans.replace(/\s/g, "") === q.originalAnswer.replace(/\s/g, "") ? "correct" : "wrong";
     patch(q.id, { log: [...w.log, { at: new Date().toISOString(), result, answer: ans }], state: result === "correct" ? "done" : "reviewing" });
@@ -56,7 +57,7 @@ function Item({ w, patch, remove, ds }: { w: WrongAnswer; patch: (qid: string, f
     <div className="card space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="chip bg-slate-100">{STATE_LABEL[w.state]}</span>
-        <span className="text-slate-500">{ds.schools.find((s) => s.id === p?.schoolId)?.name ?? "학교 미확인"} · {p?.year} · {examTypeLabel(p?.examType ?? null)} · 원본 {q.displayNumber ?? q.originalNumber}번{p?.isSample ? " · 예시" : ""}</span>
+        <span className="text-slate-500">{idx(ds).schools.get(p?.schoolId)?.name ?? "학교 미확인"} · {p?.year} · {examTypeLabel(p?.examType ?? null)} · 원본 {q.displayNumber ?? q.originalNumber}번{p?.isSample ? " · 예시" : ""}</span>
         <span className="ml-auto text-slate-500">관련 개념: {concepts.map((c) => c!.name).join(", ") || "미지정"}</span>
       </div>
       <QuestionPreview ds={ds} q={q} />
@@ -86,8 +87,8 @@ function Item({ w, patch, remove, ds }: { w: WrongAnswer; patch: (qid: string, f
       {showSimilar && (
         <ul className="rounded-lg bg-slate-50 p-2 text-xs">
           {similarQuestions(ds, q).map((h) => {
-            const hp = ds.papers.find((x) => x.id === h.question.examPaperId);
-            return <li key={h.question.id}>• {ds.schools.find((s) => s.id === hp?.schoolId)?.name ?? "학교 미확인"} {hp?.year} 원본 {h.question.displayNumber ?? h.question.originalNumber}번 — {h.reasons.join(", ")}</li>;
+            const hp = idx(ds).papers.get(h.question.examPaperId);
+            return <li key={h.question.id}>• {idx(ds).schools.get(hp?.schoolId)?.name ?? "학교 미확인"} {hp?.year} 원본 {h.question.displayNumber ?? h.question.originalNumber}번 — {h.reasons.join(", ")}</li>;
           })}
           {similarQuestions(ds, q).length === 0 && <li>같은 개념의 다른 기출문제가 아직 없습니다.</li>}
         </ul>

@@ -69,9 +69,34 @@ export function DataProvider({ children }: { children: ReactNode }) {
       });
   }, []);
 
+  // 저장은 몰아서 한 번에 (고칠 때마다 수 MB를 바로 쓰면 화면이 버벅인다). 창을 닫거나 숨길 때는 바로 저장.
+  const latest = useRef(user);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (loaded.current) idbSet(KEY, user).catch(() => undefined);
+    latest.current = user;
+    if (!loaded.current) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      idbSet(KEY, latest.current).catch(() => undefined);
+    }, 800);
   }, [user]);
+  useEffect(() => {
+    const flush = () => {
+      if (timer.current && loaded.current) {
+        clearTimeout(timer.current);
+        timer.current = null;
+        idbSet(KEY, latest.current).catch(() => undefined);
+      }
+    };
+    const onVis = () => document.visibilityState === "hidden" && flush();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
 
   const update = useCallback((fn: (d: UserData) => UserData) => setUser((d) => fn(d)), []);
   const replaceAll = useCallback((d: UserData) => setUser({ ...emptyUserData(), ...d }), []);

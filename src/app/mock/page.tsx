@@ -12,6 +12,7 @@ import { subjectMeta } from "@/lib/labels";
 import { QuestionPreview } from "@/components/QuestionPreview";
 import { SampleNotice } from "@/components/SampleNotice";
 import type { MockExam } from "@/lib/types";
+import { idx } from "@/lib/indexed";
 
 export default function MockPage() {
   const { range, setWorkbook, ready } = useStore();
@@ -115,7 +116,7 @@ function Runner({ exam, onClose }: { exam: MockExam; onClose: () => void }) {
     const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(t);
   }, [graded]);
-  const qs = exam.questionIds.map((id) => ds.questions.find((q) => q.id === id)).filter((q): q is NonNullable<typeof q> => !!q);
+  const qs = exam.questionIds.map((id) => idx(ds).questions.get(id)).filter((q): q is NonNullable<typeof q> => !!q);
   const result = (id: string) => {
     const q = qs.find((x) => x.id === id)!;
     if (!q.originalAnswer) return "unknown" as const;

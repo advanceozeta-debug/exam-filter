@@ -10,6 +10,7 @@ import { pageObjectUrl } from "@/lib/crop";
 import { reanalyzePaper, reOcrPaper } from "@/lib/analysis/pipeline";
 import { EXAM_TYPES, subjectMeta, DIFFICULTY_LABEL } from "@/lib/labels";
 import type { Difficulty, ExamType, Material, Passage, Question, SourceRegion } from "@/lib/types";
+import { idx } from "@/lib/indexed";
 
 type Sel = { kind: "question" | "passage" | "material" | "privacy"; id: string } | null;
 
@@ -379,7 +380,7 @@ function QuestionEditor({ q, passages, materials, questions, patchQ, onDelete, o
   patchQ: (id: string, f: Partial<Question>) => void; onDelete: () => void; onRegions: (r: SourceRegion[]) => void;
 }) {
   const { dataset } = useData();
-  const paper = dataset.papers.find((p) => p.id === q.examPaperId)!;
+  const paper = idx(dataset).papers.get(q.examPaperId)!;
   const concepts = dataset.concepts.filter((c) => c.subject === paper.subject && (!paper.curriculum || c.curriculum === paper.curriculum || c.userDefined));
   const [newConcept, setNewConcept] = useState("");
   const toggleRef = (targetType: "passage" | "material", targetId: string) => {
@@ -475,7 +476,7 @@ function QuestionEditor({ q, passages, materials, questions, patchQ, onDelete, o
         <p className="label">핵심 출제 개념 / 선수 개념</p>
         <ul className="space-y-1">
           {q.concepts.map((c) => {
-            const con = dataset.concepts.find((x) => x.id === c.conceptId);
+            const con = idx(dataset).concepts.get(c.conceptId);
             return (
               <li key={c.conceptId} className="flex items-center gap-2 text-xs">
                 <select className="rounded border px-1 py-0.5" value={c.role} onChange={(e) => patchQ(q.id, { concepts: q.concepts.map((x) => (x.conceptId === c.conceptId ? { ...x, role: e.target.value as "core" | "prerequisite" } : x)) })}>

@@ -10,6 +10,7 @@ import { searchQuestions } from "@/lib/matching";
 import { MATCH_LABEL, COMPAT_LABEL, DIFFICULTY_LABEL, subjectMeta, examTypeLabel } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
 import type { Dataset, MatchResult, MatchStatus } from "@/lib/types";
+import { idx } from "@/lib/indexed";
 
 const TABS: MatchStatus[] = ["in_range", "partial", "review_required", "out_of_range"];
 
@@ -18,10 +19,13 @@ export default function SearchPage() {
   const { dataset: ds, ready: dataReady } = useData();
   const { results, counts } = useMemo(() => searchQuestions(ds, range), [ds, range]);
   const [tab, setTab] = useState<MatchStatus>("in_range");
+  // 한꺼번에 수백 개를 그리면 느려지므로 20개씩 보여 준다
+  const [limit, setLimit] = useState(20);
   const noRange = range.base.conceptIds.length + range.base.workIds.length + range.additional.conceptIds.length + range.additional.workIds.length === 0;
   if (!ready || !dataReady) return null;
 
-  const shown = results.filter((r) => r.status === tab);
+  const shownAll = results.filter((r) => r.status === tab);
+  const shown = shownAll.slice(0, limit);
   const want = range.options.desiredCount;
   const shortfall = want && counts.in_range < want ? want - counts.in_range : 0;
 
@@ -64,7 +68,7 @@ export default function SearchPage() {
 
       <div className="flex gap-1 overflow-x-auto">
         {TABS.map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`btn shrink-0 ${tab === t ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200"}`}>
+          <button key={t} onClick={() => { setTab(t); setLimit(20); }} className={`btn shrink-0 ${tab === t ? "bg-slate-900 text-white" : "bg-white text-slate-600 border border-slate-200"}`}>
             {MATCH_LABEL[t].label} {counts[t]}
           </button>
         ))}
@@ -82,6 +86,14 @@ export default function SearchPage() {
         {shown.map((r) => (
           <QuestionCard key={r.questionId} ds={ds} result={r} inWorkbook={workbook.includes(r.questionId)} onToggle={() => toggleWorkbook(r.questionId)} />
         ))}
+        {shownAll.length > shown.length && (
+          <div className="flex flex-wrap justify-center gap-2 py-2">
+            <button className="btn-ghost" onClick={() => setLimit(limit + 20)}>20개 더 보기 ({shown.length}/{shownAll.length})</button>
+            {tab === "in_range" && (
+              <button className="btn-ghost" onClick={() => shownAll.forEach((r) => !workbook.includes(r.questionId) && toggleWorkbook(r.questionId))}>범위 내 {shownAll.length}개 모두 문제집에 추가</button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -100,12 +112,12 @@ function QuestionCard({ ds, result, inWorkbook, onToggle }: { ds: Dataset; resul
   const { user, update } = useData();
   const [open, setOpen] = useState(false);
   const [similar, setSimilar] = useState(false);
-  const q = ds.questions.find((x) => x.id === result.questionId)!;
-  const paper = ds.papers.find((p) => p.id === q.examPaperId)!;
-  const school = ds.schools.find((s) => s.id === paper.schoolId);
-  const core = q.concepts.filter((c) => c.role === "core").map((c) => ds.concepts.find((x) => x.id === c.conceptId));
+  const q = idx(ds).questions.get(result.questionId)!;
+  const paper = idx(ds).papers.get(q.examPaperId)!;
+  const school = idx(ds).schools.get(paper.schoolId);
+  const core = q.concepts.filter((c) => c.role === "core").map((c) => idx(ds).concepts.get(c.conceptId));
   const addable = result.status === "in_range" || result.status === "partial";
-  const pre = q.prerequisiteQuestionIds.map((id) => ds.questions.find((x) => x.id === id)?.originalNumber);
+  const pre = q.prerequisiteQuestionIds.map((id) => idx(ds).questions.get(id)?.originalNumber);
 
   return (
     <article className="card space-y-3">
@@ -167,16 +179,16 @@ function QuestionCard({ ds, result, inWorkbook, onToggle }: { ds: Dataset; resul
 }
 
 function SimilarList({ ds, qid }: { ds: Dataset; qid: string }) {
-  const q = ds.questions.find((x) => x.id === qid)!;
+  const q = idx(ds).questions.get(qid)!;
   const hits = similarQuestions(ds, q);
   if (!hits.length) return <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">같은 작품·개념을 쓰는 다른 실제 기출문제가 없습니다.</p>;
   return (
     <ul className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs">
       {hits.map((h) => {
-        const p = ds.papers.find((x) => x.id === h.question.examPaperId);
+        const p = idx(ds).papers.get(h.question.examPaperId);
         return (
           <li key={h.question.id}>
-            <b>{ds.schools.find((s) => s.id === p?.schoolId)?.name ?? "학교 미확인"} {p?.year} 원본 {h.question.displayNumber ?? h.question.originalNumber}번</b>{" "}
+            <b>{idx(ds).schools.get(p?.schoolId)?.name ?? "학교 미확인"} {p?.year} 원본 {h.question.displayNumber ?? h.question.originalNumber}번</b>{" "}
             <span className="text-slate-500">— {h.reasons.join(" · ")}</span>
           </li>
         );

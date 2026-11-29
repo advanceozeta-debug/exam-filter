@@ -9,6 +9,7 @@ import { SUBJECTS, DIFFICULTY_LABEL } from "@/lib/labels";
 import { to2022 } from "@/lib/similar";
 import { SampleNotice } from "@/components/SampleNotice";
 import type { Subject } from "@/lib/types";
+import { idx } from "@/lib/indexed";
 
 const SERIES = "#257de0";
 
@@ -26,10 +27,10 @@ export default function TrendsPage() {
       keys.forEach((k) => m.set(k, (m.get(k) ?? 0) + 1));
       return [...m.entries()].map(([name, value]) => ({ name, value }));
     };
-    const yearOf = (pid: string) => String(ds.papers.find((p) => p.id === pid)?.year ?? "연도 미확인");
+    const yearOf = (pid: string) => String(idx(ds).papers.get(pid)?.year ?? "연도 미확인");
     const coreConcepts = qs.flatMap((q) => q.concepts.filter((c) => c.role === "core").map((c) => ({ q, id: to2022(ds, c.conceptId) })));
-    const cName = (id: string) => ds.concepts.find((c) => c.id === id)?.name ?? id;
-    const cUnit = (id: string) => ds.concepts.find((c) => c.id === id)?.unit ?? "미분류";
+    const cName = (id: string) => idx(ds).concepts.get(id)?.name ?? id;
+    const cUnit = (id: string) => idx(ds).concepts.get(id)?.unit ?? "미분류";
     // 여러 시험(연도/시험지)에 반복 출제된 개념
     const conceptPapers = new Map<string, Set<string>>();
     coreConcepts.forEach(({ q, id }) => (conceptPapers.get(id) ?? conceptPapers.set(id, new Set()).get(id)!).add(q.examPaperId));

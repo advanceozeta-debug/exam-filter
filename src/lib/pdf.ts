@@ -9,6 +9,7 @@ import { cropRegions } from "./crop";
 import { examTypeLabel } from "./labels";
 import type { AssembledWorkbook, WorkbookBlock } from "./workbook";
 import type { Dataset, SourceRegion } from "./types";
+import { idx } from "./indexed";
 
 const A4 = { w: 595.28, h: 841.89 };
 const M = { x: 42, top: 48, bottom: 48 };
@@ -89,8 +90,8 @@ export async function buildWorkbookPdf(ds: Dataset, wb: AssembledWorkbook, title
       await region(b.material.examPaperId, b.material.regions, b.material.previewText);
     } else {
       const q = b.question;
-      const p = ds.papers.find((x) => x.id === q.examPaperId);
-      const school = ds.schools.find((s) => s.id === p?.schoolId)?.name ?? "학교 미확인";
+      const p = idx(ds).papers.get(q.examPaperId);
+      const school = idx(ds).schools.get(p?.schoolId)?.name ?? "학교 미확인";
       const src = `[문제집 ${b.workbookNumber}]  출처: ${school} ${p?.year ?? ""} ${examTypeLabel(p?.examType ?? null)} 원본 ${q.displayNumber ?? q.originalNumber}번${b.addedAsPrerequisite ? " · 다음 문항의 선행 문항" : ""}${p?.isSample ? " · 예시 데이터" : ""}`;
       const label = textCanvas(src, 8.5, { color: "#475569" });
       const pg = (ds.pages ?? []).find((x) => x.paperId === q.examPaperId);

@@ -13,6 +13,7 @@ import type {
   Question,
   Reason,
 } from "./types";
+import { idx } from "./indexed";
 
 /** 5-5 최종 시험 범위 = 기본 + 추가 - 제외 */
 export function effectiveRange(range: ExamRange) {
@@ -62,7 +63,7 @@ const severity: Record<MatchStatus, number> = { in_range: 0, partial: 1, review_
 export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): MatchResult {
   const reasons: Reason[] = [];
   const add = (step: string, effect: Reason["effect"], text: string) => reasons.push({ step, effect, text });
-  const paper = ds.papers.find((p) => p.id === q.examPaperId);
+  const paper = idx(ds).papers.get(q.examPaperId);
   let compatibility: Compatibility = "compatible";
 
   if (!paper) {
@@ -82,7 +83,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
   }
 
   // 2. 학교급·학년
-  const paperLevel = ds.schools.find((s) => s.id === paper.schoolId)?.schoolLevel;
+  const paperLevel = idx(ds).schools.get(paper.schoolId)?.schoolLevel;
   if (paperLevel && paperLevel !== range.schoolLevel) {
     add("2. 학교급", "out_of_range", "학교급이 다릅니다.");
   }
@@ -108,7 +109,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
   const norm = (t: string) => t.replace(/[\s·()（）,]/g, "");
   const noMapping = (concept: { id: string; name: string; curriculum: string }) => {
     const same = rangeConcepts.find((id) => {
-      const rc = ds.concepts.find((x) => x.id === id);
+      const rc = idx(ds).concepts.get(id);
       return rc && norm(rc.name) === norm(concept.name);
     });
     if (same) {
@@ -126,7 +127,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
   const coreAs2022: (string | null)[] = [];
 
   for (const c of core) {
-    const concept = ds.concepts.find((x) => x.id === c.conceptId);
+    const concept = idx(ds).concepts.get(c.conceptId);
     if (!concept) {
       add("4. 호환성", "review_required", `개념(${c.conceptId}) 정보가 교육과정 데이터에 없습니다.`);
       compatibility = worse(compatibility, "review_required");
@@ -139,7 +140,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
     }
     // 시험 범위가 2015 개정이면 2022 개념을 대응표로 거꾸로 찾는다
     if (range.curriculum === "2015" && concept.curriculum === "2022") {
-      const back = ds.mappings.find((x) => x.newConceptId === concept.id);
+      const back = idx(ds).mappingByNew.get(concept.id);
       if (!back) {
         noMapping(concept);
       } else {
@@ -149,7 +150,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
       }
       continue;
     }
-    const m = ds.mappings.find((x) => x.oldConceptId === concept.id);
+    const m = idx(ds).mappingByOld.get(concept.id);
     if (!m) {
       noMapping(concept);
     } else if (m.compatibility === "incompatible") {
@@ -172,7 +173,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
 
   // 5·7·8. 핵심 출제 개념이 최종 시험 범위에 포함되는지 (추가 범위 반영, 제외 범위 우선)
   const eff = effectiveRange(range);
-  const nameOf = (id: string) => { const k = id.replace(/^__unmapped__/, ""); return ds.concepts.find((x) => x.id === k)?.name ?? k; };
+  const nameOf = (id: string) => { const k = id.replace(/^__unmapped__/, ""); return idx(ds).concepts.get(k)?.name ?? k; };
   if (core.length === 0) {
     add("5. 핵심 개념", "review_required", "핵심 출제 개념이 분석되지 않았습니다.");
   } else {
@@ -202,7 +203,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
   // 6. 작품·본문·지문 조건
   const rangeHasWorks = eff.works.size > 0 || eff.excludedWorks.size > 0;
   for (const ref of q.references.filter((r) => r.targetType === "passage")) {
-    const p = ds.passages.find((x) => x.id === ref.targetId);
+    const p = idx(ds).passages.get(ref.targetId);
     if (!p) continue; // 10단계에서 누락으로 처리
     if (p.workId && eff.excludedWorks.has(p.workId)) {
       add("6. 작품 조건", "out_of_range", `제외 범위의 작품을 사용합니다: ${workTitle(ds, p.workId)}`);
@@ -232,7 +233,7 @@ export function classifyQuestion(q: Question, ds: Dataset, range: ExamRange): Ma
 
   // 7-8 선행 문항 의존
   for (const pid of q.prerequisiteQuestionIds) {
-    const pq = ds.questions.find((x) => x.id === pid);
+    const pq = idx(ds).questions.get(pid);
     if (!pq) {
       add("선행 문항", "review_required", `선행 문항(${pid})을 찾을 수 없습니다.`);
       continue;
@@ -262,7 +263,7 @@ function worse(a: Compatibility, b: Compatibility): Compatibility {
 }
 
 function workTitle(ds: Dataset, id: string) {
-  return ds.works.find((w) => w.id === id)?.title ?? id;
+  return idx(ds).works.get(id)?.title ?? id;
 }
 
 export interface SearchSummary {
@@ -272,7 +273,7 @@ export interface SearchSummary {
 
 export function searchQuestions(ds: Dataset, range: ExamRange): SearchSummary {
   const candidates = ds.questions.filter((q) => {
-    const paper = ds.papers.find((p) => p.id === q.examPaperId);
+    const paper = idx(ds).papers.get(q.examPaperId);
     return paper && passesSearchOptions(q, paper, range);
   });
   const results = candidates.map((q) => classifyQuestion(q, ds, range));
@@ -280,15 +281,15 @@ export function searchQuestions(ds: Dataset, range: ExamRange): SearchSummary {
   for (const r of results) {
     counts[r.status]++;
     if (r.status === "in_range") {
-      const q = ds.questions.find((x) => x.id === r.questionId)!;
-      const cur = ds.papers.find((p) => p.id === q.examPaperId)?.curriculum;
+      const q = idx(ds).questions.get(r.questionId)!;
+      const cur = idx(ds).papers.get(q.examPaperId)?.curriculum;
       if (cur === "2022") counts.c2022++;
       if (cur === "2015") counts.c2015++;
     }
   }
   // 13-5 2022 개정 문항 우선 표시
   const cur = (r: MatchResult) =>
-    ds.papers.find((p) => p.id === ds.questions.find((q) => q.id === r.questionId)?.examPaperId)?.curriculum;
+    ds.papers.find((p) => p.id === idx(ds).questions.get(r.questionId)?.examPaperId)?.curriculum;
   results.sort((a, b) => severity[a.status] - severity[b.status] || (cur(a) === "2022" ? -1 : 0) - (cur(b) === "2022" ? -1 : 0));
   return { results, counts };
 }

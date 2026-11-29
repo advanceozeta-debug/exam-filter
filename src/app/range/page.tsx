@@ -9,6 +9,7 @@ import { rangeConflicts } from "@/lib/matching";
 import { SUBJECTS, EXAM_TYPES, subjectMeta } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
 import type { Difficulty, ExamRange, QuestionFormat, RangeSpec, Subject } from "@/lib/types";
+import { idx } from "@/lib/indexed";
 
 const SAMPLE_RANGES: Partial<Record<Subject, Pick<ExamRange, "base">>> = {
   korean: { base: { conceptIds: ["K22-THEME", "K22-FIG"], workIds: ["W-A"] } },
@@ -26,7 +27,7 @@ export default function RangePage() {
   // 작품/본문은 해당 과목 시험지에 등장한 것만 (국어·영어)
   const works = ds.works.filter((w) =>
     w.subject === range.subject ||
-    ds.passages.some((p) => p.workId === w.id && ds.papers.find((x) => x.id === p.examPaperId)?.subject === range.subject),
+    ds.passages.some((p) => p.workId === w.id && idx(ds).papers.get(p.examPaperId)?.subject === range.subject),
   );
   const conflicts = rangeConflicts(range);
   const hasConflict = conflicts.conceptIds.length + conflicts.workIds.length > 0;
@@ -42,7 +43,7 @@ export default function RangePage() {
   const setOpt = (patch: Partial<ExamRange["options"]>) => update({ options: { ...opt, ...patch } });
   const toggleArr = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
-  const nameOf = (id: string) => ds.concepts.find((c) => c.id === id)?.name ?? ds.works.find((w) => w.id === id)?.title ?? id;
+  const nameOf = (id: string) => idx(ds).concepts.get(id)?.name ?? idx(ds).works.get(id)?.title ?? id;
 
   return (
     <div className="space-y-6">

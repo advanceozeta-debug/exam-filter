@@ -10,6 +10,7 @@ import { assembleWorkbook } from "@/lib/workbook";
 import { examTypeLabel } from "@/lib/labels";
 import { SampleNotice } from "@/components/SampleNotice";
 import type { Question } from "@/lib/types";
+import { idx } from "@/lib/indexed";
 
 const DIFF_ORDER = { low: 0, mid: 1, high: 2 } as const;
 
@@ -48,15 +49,15 @@ export default function WorkbookPage() {
   const qBlocks = assembled.blocks.filter((b) => b.kind === "question");
   const checks = [
     { ok: assembled.issues.length === 0, text: "필요한 공통 지문·보기·자료가 모두 있음" },
-    { ok: qBlocks.every((b) => b.kind === "question" && (b.question.regions.length > 0 || ds.papers.find((p) => p.id === b.question.examPaperId)?.isSample)), text: "모든 문항에 원본 영역이 있음" },
+    { ok: qBlocks.every((b) => b.kind === "question" && (b.question.regions.length > 0 || idx(ds).papers.get(b.question.examPaperId)?.isSample)), text: "모든 문항에 원본 영역이 있음" },
     { ok: new Set(qBlocks.map((b) => b.kind === "question" && b.question.id)).size === qBlocks.length, text: "중복 문항 없음" },
     { ok: qBlocks.every((b) => b.kind === "question" && b.question.prerequisiteQuestionIds.every((id) => qBlocks.some((x) => x.kind === "question" && x.question.id === id))), text: "필요한 선행 문항 포함" },
     { ok: true, text: "출처(학교·연도·시험·원본 번호) 표시" },
     { ok: true, text: "원본 문제 내용은 이미지 그대로 사용 (변경 없음)" },
   ];
 
-  const qs = workbook.map((id) => ds.questions.find((q) => q.id === id)).filter((q): q is Question => !!q);
-  const paperOf = (q: Question) => ds.papers.find((p) => p.id === q.examPaperId)!;
+  const qs = workbook.map((id) => idx(ds).questions.get(id)).filter((q): q is Question => !!q);
+  const paperOf = (q: Question) => idx(ds).papers.get(q.examPaperId)!;
   const unitOf = (q: Question) => ds.concepts.find((c) => c.id === q.concepts.find((x) => x.role === "core")?.conceptId)?.unit ?? "";
 
   const move = (i: number, d: -1 | 1) => {
@@ -108,7 +109,7 @@ export default function WorkbookPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{q.previewText}</p>
                       <p className="text-xs text-slate-500">
-                        {ds.schools.find((s) => s.id === p.schoolId)?.name ?? "학교 미확인"} · {p.year} · {examTypeLabel(p.examType)} · 원본 {q.displayNumber ?? q.originalNumber}번{p.isSample ? " · 예시" : ""}
+                        {idx(ds).schools.get(p.schoolId)?.name ?? "학교 미확인"} · {p.year} · {examTypeLabel(p.examType)} · 원본 {q.displayNumber ?? q.originalNumber}번{p.isSample ? " · 예시" : ""}
                       </p>
                     </div>
                     <button className="px-1 text-slate-500" onClick={() => move(i, -1)} aria-label="위로">▲</button>
@@ -135,7 +136,7 @@ export default function WorkbookPage() {
                     <div key={i} className="space-y-1">
                       {b.passage.instructionText && <p className="text-sm font-bold">{b.passage.instructionText}</p>}
                       {b.note && <p className="rounded bg-blue-50 px-2 py-1 font-sans text-xs text-blue-800">※ {b.note}</p>}
-                      {ds.papers.find((x) => x.id === b.passage.examPaperId)?.isSample ? (
+                      {idx(ds).papers.get(b.passage.examPaperId)?.isSample ? (
                         <div className="rounded border border-slate-300 p-3 text-sm">{b.passage.label && <b>{b.passage.label} </b>}{b.passage.previewText}</div>
                       ) : (
                         <RegionImage ds={ds} paperId={b.passage.examPaperId} regions={b.passage.regions} alt="공통 지문 원본" />
@@ -146,7 +147,7 @@ export default function WorkbookPage() {
                   return (
                     <div key={i} className="space-y-1">
                       {b.note && <p className="rounded bg-purple-50 px-2 py-1 font-sans text-xs text-purple-800">※ {b.note}</p>}
-                      {ds.papers.find((x) => x.id === b.material.examPaperId)?.isSample ? (
+                      {idx(ds).papers.get(b.material.examPaperId)?.isSample ? (
                         <div className="rounded border border-dashed border-slate-400 p-3 text-sm">{b.material.previewText}</div>
                       ) : (
                         <RegionImage ds={ds} paperId={b.material.examPaperId} regions={b.material.regions} alt="자료 원본" />
@@ -161,7 +162,7 @@ export default function WorkbookPage() {
                     </p>
                     {!p.isSample && <RegionImage ds={ds} paperId={b.question.examPaperId} regions={b.question.regions} alt="문항 원본" />}
                     <p className="font-sans text-[11px] text-slate-500">
-                      출처: {ds.schools.find((s) => s.id === p.schoolId)?.name ?? "학교 미확인"} {p.year} {examTypeLabel(p.examType)} 원본 {b.question.displayNumber ?? b.question.originalNumber}번
+                      출처: {idx(ds).schools.get(p.schoolId)?.name ?? "학교 미확인"} {p.year} {examTypeLabel(p.examType)} 원본 {b.question.displayNumber ?? b.question.originalNumber}번
                       {b.addedAsPrerequisite && " · 선행 문항으로 자동 포함"}
                     </p>
                   </div>

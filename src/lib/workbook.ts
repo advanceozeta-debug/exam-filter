@@ -3,6 +3,7 @@
 // 원본 지시문은 수정하지 않고, 일부 문항만 포함되면 별도 안내 문구를 덧붙인다.
 
 import type { Dataset, Material, Passage, Question } from "./types";
+import { idx } from "./indexed";
 
 export type WorkbookBlock =
   | { kind: "passage"; passage: Passage; note?: string }
@@ -53,7 +54,7 @@ export function assembleWorkbook(ds: Dataset, orderedIds: string[]): AssembledWo
     // 필요한 지문/공통 자료를 문항 앞에 (한 번만)
     for (const ref of q.references.filter((r) => r.required)) {
       if (ref.targetType === "passage") {
-        const p = ds.passages.find((x) => x.id === ref.targetId);
+        const p = idx(ds).passages.get(ref.targetId);
         if (!p) {
           broken = true;
           issues.push({ questionId: id, text: `필수 지문(${ref.targetId})이 누락되어 출력하지 않았습니다.` });
@@ -63,7 +64,7 @@ export function assembleWorkbook(ds: Dataset, orderedIds: string[]): AssembledWo
         pendingIds.push(p.id);
         pending.push({ kind: "passage", passage: p, note: subsetNote(ds, p.id, p.instructionRange, included) });
       } else {
-        const m = ds.materials.find((x) => x.id === ref.targetId);
+        const m = idx(ds).materials.get(ref.targetId);
         if (!m) {
           broken = true;
           issues.push({ questionId: id, text: `필수 자료(${ref.targetId})가 누락되어 출력하지 않았습니다.` });
@@ -84,7 +85,7 @@ export function assembleWorkbook(ds: Dataset, orderedIds: string[]): AssembledWo
 
     // 개별 보기·자료는 해당 문항에만
     for (const ref of q.references.filter((r) => r.required && r.targetType === "material")) {
-      const m = ds.materials.find((x) => x.id === ref.targetId);
+      const m = idx(ds).materials.get(ref.targetId);
       if (m && !m.isCommon && !m.embeddedInQuestionId && !emitted.has(m.id)) {
         emitted.add(m.id);
         blocks.push({ kind: "material", material: m });

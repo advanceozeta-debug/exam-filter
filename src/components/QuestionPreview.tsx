@@ -2,38 +2,81 @@
 
 // 원본 문제 미리보기: 업로드한 시험지는 원본 영역 이미지를, 예시 데이터는 텍스트를 보여준다.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cropRegions } from "@/lib/crop";
 import type { Dataset, Question } from "@/lib/types";
+import { idx } from "@/lib/indexed";
+
+// 잘라 낸 이미지는 한 번 만들면 다시 쓰고(같은 영역이면 바로 표시), 동시에 2개까지만 만든다 (화면 멈춤 방지)
+const cropCache = new Map<string, Promise<string | null>>();
+let running = 0;
+const queue: (() => void)[] = [];
+function limited<T>(fn: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const go = () => {
+      running++;
+      fn()
+        .then(resolve, reject)
+        .finally(() => {
+          running--;
+          queue.shift()?.();
+        });
+    };
+    if (running < 2) go();
+    else queue.push(go);
+  });
+}
+function cropUrl(ds: Dataset, paperId: string, regions: Question["regions"]): Promise<string | null> {
+  const key = `${paperId}|${JSON.stringify(regions)}`;
+  let p = cropCache.get(key);
+  if (!p) {
+    p = limited(() => cropRegions(ds.pages ?? [], paperId, regions)).then(
+      (c) => (c ? new Promise<string | null>((res) => c.toBlob((b) => res(b ? URL.createObjectURL(b) : null), "image/jpeg", 0.85)) : null),
+    );
+    cropCache.set(key, p);
+  }
+  return p;
+}
 
 export function RegionImage({ ds, paperId, regions, alt, className = "" }: { ds: Dataset; paperId: string; regions: Question["regions"]; alt: string; className?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const key = JSON.stringify(regions);
+  // 화면에 가까워졌을 때만 자른다
   useEffect(() => {
+    const el = box.current;
+    if (!el || visible) return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setVisible(true), { rootMargin: "600px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible]);
+  useEffect(() => {
+    if (!visible) return;
     let alive = true;
-    cropRegions(ds.pages ?? [], paperId, regions).then((c) => {
+    cropUrl(ds, paperId, regions).then((u) => {
       if (!alive) return;
-      if (c) setUrl(c.toDataURL("image/jpeg", 0.85));
+      if (u) setUrl(u);
       else setFailed(true);
     });
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 영역이 바뀔 때만 다시 자른다
-  }, [paperId, key]);
+  }, [paperId, key, visible]);
   if (failed) return <p className="text-xs text-orange-700">원본 이미지를 불러오지 못했습니다.</p>;
-  if (!url) return <div className="h-16 animate-pulse rounded bg-slate-100" />;
+  if (!url) return <div ref={box} className="h-40 animate-pulse rounded bg-slate-100" />;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt={alt} className={`w-full rounded border border-slate-200 bg-white ${className}`} />;
+  return <img src={url} alt={alt} loading="lazy" decoding="async" className={`w-full rounded border border-slate-200 bg-white ${className}`} />;
 }
 
 export function QuestionPreview({ ds, q }: { ds: Dataset; q: Question }) {
   const hasImages = (ds.pages ?? []).some((p) => p.paperId === q.examPaperId);
   const refs = q.references.map((ref) =>
     ref.targetType === "passage"
-      ? { id: ref.targetId, kind: "지문", item: ds.passages.find((p) => p.id === ref.targetId), guess: ref.reviewStatus === "needs_review" }
-      : { id: ref.targetId, kind: ds.materials.find((m) => m.id === ref.targetId)?.materialType ?? "자료", item: ds.materials.find((m) => m.id === ref.targetId), guess: ref.reviewStatus === "needs_review" },
+      ? { id: ref.targetId, kind: "지문", item: idx(ds).passages.get(ref.targetId), guess: ref.reviewStatus === "needs_review" }
+      : { id: ref.targetId, kind: idx(ds).materials.get(ref.targetId)?.materialType ?? "자료", item: idx(ds).materials.get(ref.targetId), guess: ref.reviewStatus === "needs_review" },
   );
 
   if (hasImages) {

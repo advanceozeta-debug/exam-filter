@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useData, uid, type UserData } from "@/lib/userdata";
 import { SUBJECTS, COMPAT_LABEL, subjectMeta } from "@/lib/labels";
 import type { Compatibility, Concept, Curriculum, CurriculumStandard, SchoolLevel, Subject, Textbook, Work } from "@/lib/types";
+import { idx } from "@/lib/indexed";
 
 type Tab = "concepts" | "works" | "standards" | "mappings" | "textbooks" | "backup";
 
@@ -146,7 +147,7 @@ function Mappings({ subject }: { subject: Subject }) {
   const news = dataset.concepts.filter((c) => c.subject === subject && c.curriculum === "2022");
   const [f, setF] = useState({ old: "", neu: "", compat: "compatible" as Compatibility, level: "", rationale: "" });
   const list = dataset.mappings.filter((m) => olds.some((o) => o.id === m.oldConceptId));
-  const name = (id: string | null) => (id ? dataset.concepts.find((c) => c.id === id)?.name ?? id : "(삭제됨)");
+  const name = (id: string | null) => (id ? idx(dataset).concepts.get(id)?.name ?? id : "(삭제됨)");
   return (
     <div className="space-y-4">
       <p className="text-xs text-slate-500">2015 개정 기출문제를 쓰려면 그 문항의 개념이 2022 개정의 어떤 개념에 해당하는지 대응이 필요합니다. 교육과정 비교 자료·해설서를 근거로 입력하세요. 대응이 없는 2015 문항은 &lsquo;확인 필요&rsquo;로 분류됩니다.</p>
