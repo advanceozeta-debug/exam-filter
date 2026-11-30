@@ -7,6 +7,7 @@ export const SUBJECTS: { id: Subject; label: string; icon: string; tone: string;
   { id: "math", label: "수학", icon: "∑", tone: "bg-purple-600", soft: "bg-purple-50 text-purple-700", ring: "ring-purple-500" },
   { id: "social", label: "사회", icon: "◎", tone: "bg-orange-500", soft: "bg-orange-50 text-orange-700", ring: "ring-orange-500" },
   { id: "science", label: "과학", icon: "⚗", tone: "bg-green-600", soft: "bg-green-50 text-green-700", ring: "ring-green-500" },
+  { id: "info", label: "정보", icon: "</>", tone: "bg-slate-700", soft: "bg-slate-100 text-slate-700", ring: "ring-slate-500" },
 ];
 export const subjectMeta = (s: Subject) => SUBJECTS.find((x) => x.id === s)!;
 

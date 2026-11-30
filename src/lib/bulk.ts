@@ -23,6 +23,7 @@ const SUBJECT_WORDS: [RegExp, Subject][] = [
   [/수학|대수|미적분|확률과\s*통계|기하|math/i, "math"],
   [/사회|지리|역사|한국사|정치|경제|윤리|법과|통합사회|social/i, "social"],
   [/과학|물리|화학|생명|지구|통합과학|science/i, "science"],
+  [/정보|인공지능|프로그래밍|informatics/i, "info"],
 ];
 
 export function guessMeta(fileName: string): GuessedMeta {

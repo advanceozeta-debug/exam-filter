@@ -39,9 +39,11 @@ const RE_RANGE = /^\s*[\[［(]\s*(\d{1,3})\s*[~∼～〜\-–—]\s*(\d{1,3})\s*
 // '2.7~3.3' 같은 소수는 문항 번호가 아니다
 const RE_Q = /^\s*(\d{1,3})\s*([.．。)])(?!\d)\s*(?=\S)/;
 const RE_QUESTION_LIKE = /\?|？|\[\s*\d+(\.\d+)?\s*점\s*\]|것은|고르|시오|하시오|쓰시오/;
-const RE_ESSAY = /^\s*[\[<〈(［]?\s*(서\s*술\s*형|서\s*답\s*형|논\s*술\s*형)\s*(\d{1,2})\s*[\]>〉)］.]?/;
+const RE_ESSAY = /^\s*[\[<〈(［]?\s*(서\s*술\s*형|서\s*답\s*형|논\s*술\s*형|단\s*답\s*형)\s*(\d{1,2})\s*[\]>〉)］.]?/;
 const DASH = "[~∼～〜\\-–—]";
-const RE_INSTR_MIXED = new RegExp(`^\\s*[\\[［(]\\s*(?:(?:선택형|객관식)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*,?\\s*(?:(?:서답형|서술형|논술형)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*[\\]］)]`);
+const RE_ESSAY_HEAD = /^\s*[<〈(\[［]\s*(서\s*답\s*형|서\s*술\s*형|단\s*답\s*형|논\s*술\s*형)\s*(?:문\s*항|문\s*제)?\s*[>〉)\]］]\s*$/;
+const RE_INSTR_MIXED = new RegExp(`^\\s*[\\[［(]\\s*(?:(?:선택형|객관식)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*,?\\s*(?:(?:서답형|서술형|논술형|단답형)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*[\\]］)]`);
+const RE_INSTR_NUMW = new RegExp(`^\\s*[\\[［(]\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?\\s*,\\s*(?:서답형|서술형|논술형|단답형)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?\\s*[\\]］)]`);
 /** 지시문 범위: [1~3], [선택형 1~6, 서답형 1~3], [서답형 2] 등 */
 export function parseInstruction(t: string): { range?: [number, number]; writtenRange?: [number, number] } | null {
   // '[24] 다음 글을 읽고 물음에 답하시오.'처럼 한 문항짜리 지시문 ('[1] 이생은…' 같은 본문 속 번호는 제외)
@@ -54,9 +56,12 @@ export function parseInstruction(t: string): { range?: [number, number]; written
     return a <= b && b - a < 15 ? { range: [a, b] } : null;
   }
   let m = t.match(RE_INSTR_MIXED);
+  // '[10, 서답형2] 다음 글을 읽고…'처럼 선택형 번호에 '선택형'이라는 말이 없는 형식
+  const nw = t.match(RE_INSTR_NUMW);
+  if ((!m || (!m[1] && !m[3])) && nw) m = nw;
   // '※ 다음 글을 읽고 물음에 답하시오. (선택형 4-6)'처럼 범위가 끝 괄호에 있는 형식
   if ((!m || (!m[1] && !m[3])) && /^\s*※?\s*(다음|<\s*보\s*기|\[\s*보\s*기|위)/.test(t)) {
-    const tail = t.match(new RegExp(`[(（]\\s*(?:(?:선택형|객관식)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*,?\\s*(?:(?:서답형|서술형|논술형)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*[)）]\\s*$`));
+    const tail = t.match(new RegExp(`[(（]\\s*(?:(?:선택형|객관식)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*,?\\s*(?:(?:서답형|서술형|논술형|단답형)\\s*(\\d{1,2})(?:\\s*${DASH}\\s*(\\d{1,2}))?)?\\s*[)）]\\s*$`));
     if (tail && (tail[1] || tail[3])) m = tail;
     else {
       const nums = t.match(/(\d{1,3})\s*번\s*(?:과|와|,|~|∼|～|-|부터)\s*(\d{1,3})\s*번/);
@@ -64,6 +69,8 @@ export function parseInstruction(t: string): { range?: [number, number]; written
     }
   }
   if (!m || (!m[1] && !m[3])) return null;
+  // '[서술형 1] 이차정사각행렬…'처럼 서답형 문항 번호표는 지시문이 아니다 (범위도 '다음 … 물음' 같은 말도 없을 때)
+  if (!m[1] && !m[4] && !/물음/.test(t.slice(m[0].length))) return null;
   const out: { range?: [number, number]; writtenRange?: [number, number] } = {};
   if (m[1]) out.range = [Number(m[1]), Number(m[2] ?? m[1])];
   if (m[3]) out.writtenRange = [Number(m[3]), Number(m[4] ?? m[3])];
@@ -96,7 +103,10 @@ export function assignColumns(page: PageInput, singleColumn = false): PLine[] {
   const ls = page.lines.filter((l) => l.text.trim());
   const rightStarts = ls.filter((l) => l.x >= 0.47);
   const leftNarrow = ls.filter((l) => l.x < 0.47 && l.x + l.w <= 0.56);
-  const twoCol = !singleColumn && ls.length >= 6 && rightStarts.length >= Math.max(3, ls.length * 0.15) && leftNarrow.length >= 3;
+  // 오른쪽 단이 그림 위주라 줄이 적어도, 같은 자리(단 시작선)에서 시작하는 줄이 여러 개면 두 단으로 본다
+  const nearMid = rightStarts.filter((l) => l.x < 0.56);
+  const aligned = nearMid.length ? Math.max(...nearMid.map((a) => nearMid.filter((b) => Math.abs(a.x - b.x) < 0.006).length)) : 0;
+  const twoCol = !singleColumn && ls.length >= 6 && (rightStarts.length >= Math.max(3, ls.length * 0.15) || aligned >= 4) && leftNarrow.length >= 3;
   let boundary = 0.5;
   if (twoCol) {
     // 오른쪽 단의 왼쪽 끝: 가장 많이 나오는 시작 위치(최빈값)를 기준으로 한다 (들여쓰기·긴 줄에 흔들리지 않게)
@@ -178,25 +188,50 @@ export function analyzeLayout(
   const blocks: Block[] = [{ kind: "header", lines: [] }];
   let expected = 1;
   const seenNums = new Set<number>();
-  const seenEssay = new Set<number>();
+  const seenEssay = new Set<string>();
+  // '단답형 1~2'와 '서술형 1~2'처럼 종류마다 번호를 새로 매기는 시험지: 뒤에 나온 종류는 앞 종류 다음 번호로
+  const essayBase = new Map<string, number>();
+  let essayMax = 0;
   const firstPage = Math.min(...pages.map((p) => p.index));
+  // '<서답형>' 머리글 뒤에서 번호를 '1. 2.'로 다시 매기는 시험지
+  let essaySection: string | null = null;
   for (const l of body) {
     const t = l.text.trim();
-    const instr = parseInstruction(t);
-    const essay = t.match(RE_ESSAY);
-    const q = t.match(RE_Q);
+    let instr = parseInstruction(t);
+    let essay = t.match(RE_ESSAY);
+    // 원본 오타 '7, 그림은…' (마침표 대신 쉼표): 바로 다음 번호일 때만
+    const comma = t.match(/^\s*(\d{1,2})\s*,\s*(?=[가-힣])/);
+    const q = t.match(RE_Q) ?? (comma && Number(comma[1]) === expected && !essaySection ? ([comma[0], comma[1], "."] as unknown as RegExpMatchArray) : null);
     const cur = blocks[blocks.length - 1];
+    const head = t.match(RE_ESSAY_HEAD);
+    if (head && !(l.page === firstPage && l.y < 0.13)) essaySection = head[1].replace(/\s/g, "");
+    if (essaySection) {
+      // 서답형 구역의 지시문 [1-2]는 서답형 번호
+      if (instr?.range && !instr.writtenRange) instr = { writtenRange: instr.range };
+      const fam = essaySection === "단답형" ? essaySection : "서답형";
+      const nextN = [...seenEssay].filter((k) => k.startsWith(fam)).length + 1;
+      const rest = q ? t.slice(q[0].length) : "";
+      // 상자 속 '1. 2. 3.' 목록과 구별: 문항처럼 보이는 줄만
+      if (!essay && q && q[2] === "." && Number(q[1]) >= nextN && Number(q[1]) <= nextN + 3 && !seenEssay.has(`${fam}${q[1]}`) && (RE_QUESTION_LIKE.test(rest) || /^\s*(다음|그림|표|자료|아래)|서술|쓰시|들어갈|구하/.test(rest))) essay = [q[0], essaySection, q[1]] as unknown as RegExpMatchArray;
+    }
     if (instr) {
       blocks.push({ kind: "passage", lines: [l], range: instr.range, writtenRange: instr.writtenRange, loose: false });
       continue;
     }
     // 서답형·서술형 문항 (표지의 '서답형' 표 칸 같은 숫자 없는 말은 제외)
-    if (essay && !(l.page === firstPage && l.y < 0.13)) {
+    // 지문 속 빈칸 표시 '[서답형2] . In his …'(번호표 뒤에 한글이 없음)는 문항이 아니다
+    const essayRest = essay ? t.slice(essay[0].length).trim() : "";
+    if (essay && !(l.page === firstPage && l.y < 0.13) && (!essayRest || /[가-힣]/.test(essayRest))) {
       const n = Number(essay[2]);
       const word = essay[1].replace(/\s/g, "");
-      if (!seenEssay.has(n)) {
-        seenEssay.add(n);
-        blocks.push({ kind: "question", lines: [l], number: 100 + n, label: `${word} ${n}`, essay: true });
+      // 서답형·서술형·논술형은 같은 번호 체계, 단답형만 따로
+      const fam = word === "단답형" ? word : "서답형";
+      if (!essayBase.has(fam)) essayBase.set(fam, essayBase.size ? essayMax : 0);
+      if (!seenEssay.has(`${fam}${n}`)) {
+        seenEssay.add(`${fam}${n}`);
+        const num = essayBase.get(fam)! + n;
+        essayMax = Math.max(essayMax, num);
+        blocks.push({ kind: "question", lines: [l], number: 100 + num, label: `${word} ${n}`, essay: true });
         continue;
       }
     }
@@ -216,6 +251,20 @@ export function analyzeLayout(
         seenNums.add(n);
         expected = Math.max(expected, n + 1);
         continue;
+      }
+      // 앞 문항의 상자 속 '3. 제작 내용'을 3번으로 잘못 잡았는데 진짜 3번 발문이 뒤에 나온 경우: 잘못 잡은 것을 앞 문항에 되돌린다
+      const rest = t.slice(q[0].length);
+      const STEM = /^\s*(다음|그림|표|자료|밑줄|윗글|위\s|<|〈|\(가\)|\[|두\s|세\s)/;
+      if (q[2] === "." && seenNums.has(n) && n === expected - 1 && (RE_QUESTION_LIKE.test(rest) || STEM.test(rest))) {
+        const idx = blocks.findIndex((b) => b.kind === "question" && !b.essay && b.number === n);
+        const old = idx > 0 ? blocks[idx] : null;
+        const oldHead = old ? old.lines.slice(0, 2).map((x) => x.text).join(" ").replace(/^\s*\d+\s*[.．]\s*/, "") : "";
+        if (old && idx === blocks.length - 1 && !RE_QUESTION_LIKE.test(oldHead) && !STEM.test(oldHead)) {
+          blocks[idx - 1].lines.push(...old.lines);
+          blocks.splice(idx, 1);
+          blocks.push({ kind: "question", lines: [l], number: n, label: `${n}`, essay: false });
+          continue;
+        }
       }
     }
     if (RE_LOOSE_INSTR.test(t) && cur.kind !== "passage") {

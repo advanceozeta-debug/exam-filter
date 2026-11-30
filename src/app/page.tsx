@@ -60,7 +60,7 @@ export default function Home() {
 
       <section>
         <h2 className="mb-3 text-sm font-bold text-slate-600">과목 선택</h2>
-        <div className="grid grid-cols-5 gap-2 sm:gap-3">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-3">
           {SUBJECTS.map((s) => (
             <button
               key={s.id}

@@ -1,6 +1,6 @@
 // 도메인 타입 — db/schema.sql 과 1:1로 대응한다.
 
-export type Subject = "korean" | "english" | "math" | "social" | "science";
+export type Subject = "korean" | "english" | "math" | "social" | "science" | "info";
 export type SchoolLevel = "middle" | "high";
 export type Curriculum = "2015" | "2022";
 export type ExamType = "midterm_1" | "final_1" | "midterm_2" | "final_2" | "other" | "hakpyeong" | "mopyeong" | "suneung" | "achievement";
