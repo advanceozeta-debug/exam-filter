@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useData } from "@/lib/userdata";
 import { grammarCandidates, grammarSetting, groupGrammar, measuredRate, typeName, type SourceFilter } from "@/lib/grammar";
-import { QuestionPreview } from "@/components/QuestionPreview";
+import { NoteQuestion } from "@/components/NoteQuestion";
 import { DIFFICULTY_LABEL, MATCH_LABEL, examTypeLabel, sourceName } from "@/lib/labels";
 import { idx } from "@/lib/indexed";
 import type { Dataset, MatchResult, MatchStatus } from "@/lib/types";
@@ -194,7 +194,7 @@ function OneByOne({ ds, item, index, count, onMove, inWorkbook, onToggle }: {
           {q.difficulty && <span>· 난이도 {DIFFICULTY_LABEL[q.difficulty]}</span>}
           {rate != null && <span>· 정답률 {rate}%</span>}
         </div>
-        <QuestionPreview ds={ds} q={q} />
+        <NoteQuestion key={q.id} ds={ds} q={q} />
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn-ghost" onClick={() => setAnsFor(showAns ? null : q.id)}>{showAns ? `정답 ${q.originalAnswer ?? "미확인"}` : "정답 보기"}</button>
           <button className="btn-ghost" disabled={inWrong}
@@ -238,7 +238,7 @@ function Row({ ds, r, unitName, open, onOpen, onStudy, inWorkbook, onToggle }: {
       </div>
       {open && (
         <div className="mt-2 space-y-2">
-          <QuestionPreview ds={ds} q={q} />
+          <NoteQuestion key={q.id} ds={ds} q={q} />
           <div className="flex justify-center gap-2 text-xs">
             <span className="text-slate-500">정답 {q.originalAnswer ?? "미확인"}</span>
             <button className="font-semibold underline" onClick={onStudy}>여기서부터 한 문제씩 보기</button>

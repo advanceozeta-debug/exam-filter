@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useData } from "@/lib/userdata";
 import { useStore } from "@/lib/store";
 import { similarQuestions } from "@/lib/similar";
-import { QuestionPreview } from "@/components/QuestionPreview";
+import { NoteQuestion } from "@/components/NoteQuestion";
 import { examTypeLabel, sourceName } from "@/lib/labels";
 import type { WrongAnswer } from "@/lib/types";
 import { idx } from "@/lib/indexed";
@@ -60,7 +60,7 @@ function Item({ w, patch, remove, ds }: { w: WrongAnswer; patch: (qid: string, f
         <span className="text-slate-500">{sourceName(idx(ds).schools.get(p?.schoolId)?.name, p)} · {p?.year} · {examTypeLabel(p?.examType ?? null)} · 원본 {q.displayNumber ?? q.originalNumber}번{p?.isSample ? " · 예시" : ""}</span>
         <span className="ml-auto text-slate-500">관련 개념: {concepts.map((c) => c!.name).join(", ") || "미지정"}</span>
       </div>
-      <QuestionPreview ds={ds} q={q} />
+      <NoteQuestion key={q.id} ds={ds} q={q} />
       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
         <input className="field" placeholder="틀린 이유 (예: 개념 혼동, 계산 실수, 지문 오독)" value={w.reason} onChange={(e) => patch(q.id, { reason: e.target.value })} />
         <select className="field" value={w.state} onChange={(e) => patch(q.id, { state: e.target.value as WrongAnswer["state"] })}>

@@ -9,7 +9,7 @@ import { useData, uid } from "@/lib/userdata";
 import { searchQuestions } from "@/lib/matching";
 import { composeMock, type MockPlan } from "@/lib/mock";
 import { subjectMeta } from "@/lib/labels";
-import { QuestionPreview } from "@/components/QuestionPreview";
+import { NoteQuestion } from "@/components/NoteQuestion";
 import { SampleNotice } from "@/components/SampleNotice";
 import type { MockExam } from "@/lib/types";
 import { idx } from "@/lib/indexed";
@@ -151,7 +151,7 @@ function Runner({ exam, onClose }: { exam: MockExam; onClose: () => void }) {
       {qs.map((q, i) => (
         <div key={q.id} className="card space-y-2">
           <p className="text-sm font-bold">{i + 1}번 <span className="font-normal text-slate-500">(원본 {q.displayNumber ?? q.originalNumber}번)</span></p>
-          <QuestionPreview ds={ds} q={q} />
+          <NoteQuestion key={q.id} ds={ds} q={q} />
           {q.format === "multiple_choice" ? (
             <div className="flex gap-1">
               {choices.map((c) => (

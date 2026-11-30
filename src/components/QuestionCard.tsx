@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useData } from "@/lib/userdata";
-import { QuestionPreview } from "@/components/QuestionPreview";
+import { NoteQuestion } from "@/components/NoteQuestion";
 import { similarQuestions } from "@/lib/similar";
 import { MATCH_LABEL, COMPAT_LABEL, DIFFICULTY_LABEL, subjectMeta, examTypeLabel, sourceName } from "@/lib/labels";
 import type { Dataset, MatchResult } from "@/lib/types";
@@ -33,7 +33,7 @@ export function QuestionCard({ ds, result, inWorkbook, onToggle }: { ds: Dataset
         </span>
       </div>
 
-      <QuestionPreview ds={ds} q={q} />
+      <NoteQuestion key={q.id} ds={ds} q={q} />
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
         <span>단원: {[...new Set(core.map((c) => c?.unit).filter(Boolean))].join(", ") || "미분류"}</span>

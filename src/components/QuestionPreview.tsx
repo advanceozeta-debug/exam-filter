@@ -71,7 +71,8 @@ export function RegionImage({ ds, paperId, regions, alt, className = "" }: { ds:
   return <img src={url} alt={alt} loading="lazy" decoding="async" className={`w-full rounded border border-slate-200 bg-white ${className}`} />;
 }
 
-export function QuestionPreview({ ds, q }: { ds: Dataset; q: Question }) {
+/** part: refs = 연결된 지문만, question = 문항 그림만 (필기 칸이 지문을 펼쳐도 밀리지 않도록 나눠 그릴 때) */
+export function QuestionPreview({ ds, q, part = "all" }: { ds: Dataset; q: Question; part?: "all" | "refs" | "question" }) {
   const hasImages = (ds.pages ?? []).some((p) => p.paperId === q.examPaperId);
   const refs = q.references.map((ref) =>
     ref.targetType === "passage"
@@ -83,14 +84,14 @@ export function QuestionPreview({ ds, q }: { ds: Dataset; q: Question }) {
     return (
       // 넓은 화면에서 글자가 지나치게 커지지 않도록 시험지 한 단 정도 너비로
       <div className="mx-auto max-w-2xl space-y-2">
-        {refs.filter((r) => r.kind === "지문" || (r.item && "isCommon" in r.item && r.item.isCommon && !("embeddedInQuestionId" in r.item && r.item.embeddedInQuestionId))).map((r) => (
+        {part !== "question" && refs.filter((r) => r.kind === "지문" || (r.item && "isCommon" in r.item && r.item.isCommon && !("embeddedInQuestionId" in r.item && r.item.embeddedInQuestionId))).map((r) => (
           <details key={r.id} className="rounded-lg border-l-4 border-blue-400 bg-blue-50 px-2 py-1 text-xs">
             <summary className="cursor-pointer font-semibold">연결된 {r.kind}{r.guess ? " (추정 연결)" : ""} 보기</summary>
             {r.item ? <RegionImage ds={ds} paperId={q.examPaperId} regions={r.item.regions} alt={`${r.kind} 원본`} className="mt-1" /> : <p>누락됨</p>}
           </details>
         ))}
-        <RegionImage ds={ds} paperId={q.examPaperId} regions={q.regions} alt={`원본 ${q.displayNumber ?? q.originalNumber}번`} />
-        {refs.filter((r) => !r.item).map((r) => <p key={r.id} className="text-xs text-orange-700">필수 {r.kind}({r.id}) 누락</p>)}
+        {part !== "refs" && <RegionImage ds={ds} paperId={q.examPaperId} regions={q.regions} alt={`원본 ${q.displayNumber ?? q.originalNumber}번`} />}
+        {part !== "refs" && refs.filter((r) => !r.item).map((r) => <p key={r.id} className="text-xs text-orange-700">필수 {r.kind}({r.id}) 누락</p>)}
       </div>
     );
   }
