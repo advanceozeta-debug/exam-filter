@@ -206,7 +206,7 @@ function OneByOne({ ds, item, index, count, onMove, inWorkbook, onToggle }: {
       </article>
 
       {/* 화면 아래에 붙어 있는 이동 막대 */}
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 backdrop-blur">
+      <div data-bottombar className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2">
           <button className="btn-ghost min-w-24" disabled={index === 0} onClick={() => { onMove(-1); window.scrollTo({ top: 0 }); }}>◀ 이전</button>
           <span className="text-sm font-bold tabular-nums">{index + 1} / {count}</span>

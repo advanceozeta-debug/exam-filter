@@ -30,6 +30,11 @@ export function NoteQuestion({ ds, q }: { ds: Dataset; q: Question }) {
   const live = useRef<Stroke | null>(null);
   const penSeen = useRef(false);
   const [saved, setSaved] = useState<"" | "saving" | "saved">("");
+  // 문제 아래 빈 풀이 공간 (가로 폭 대비 높이), 크게 보기(화면 가득)
+  const [space, setSpace] = useState(0);
+  const [big, setBig] = useState(false);
+  // 크게 보기에서 확대 (휴대폰처럼 화면이 좁을 때 문제 글자를 키워 쓰기)
+  const [zoom, setZoom] = useState(1);
 
   // 불러오기
   useEffect(() => {
@@ -39,6 +44,7 @@ export function NoteQuestion({ ds, q }: { ds: Dataset; q: Question }) {
       if (n) {
         setStrokes(n.strokes);
         setMemo(n.memo);
+        setSpace(n.space ?? 0);
         if (n.memo) setMemoOpen(true);
       }
       setLoaded(true);
@@ -53,10 +59,27 @@ export function NoteQuestion({ ds, q }: { ds: Dataset; q: Question }) {
     if (!loaded) return;
     const t = setTimeout(() => {
       setSaved("saving");
-      saveNote(q.id, { strokes, memo, updatedAt: new Date().toISOString() }).then(() => setSaved("saved"));
+      saveNote(q.id, { strokes, memo, space, updatedAt: new Date().toISOString() }).then(() => setSaved("saved"));
     }, 600);
     return () => clearTimeout(t);
-  }, [strokes, memo, loaded, q.id]);
+  }, [strokes, memo, space, loaded, q.id]);
+
+  // 크게 보기에서 Esc로 닫기
+  useEffect(() => {
+    if (!big) return;
+    // 크게 보기 동안 화면 아래 '이전·다음' 막대 등을 숨김 (globals.css)
+    document.body.dataset.noteBig = "1";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      delete document.body.dataset.noteBig;
+    };
+  }, [big]);
+  const startDrawing = () => {
+    setDrawing(true);
+    if (!space) setSpace(0.8); // 처음 필기할 때 문제 아래에 풀이 공간을 붙여 준다
+  };
 
   // 그리기
   const redraw = useCallback(() => {
@@ -123,6 +146,7 @@ export function NoteQuestion({ ds, q }: { ds: Dataset; q: Question }) {
       setStrokes((s) => s.filter((st) => !strokeHit(st, x, y, 0.015)));
       return;
     }
+    if (tool === "move") return;
     live.current = { tool, color: tool === "hl" ? HL : color, w: tool === "hl" ? HL_W : PEN_W, pts: [x, y] };
     redraw();
   };
@@ -157,12 +181,13 @@ export function NoteQuestion({ ds, q }: { ds: Dataset; q: Question }) {
   };
 
   return (
-    <div className="space-y-2">
+    <div className={big ? "fixed inset-0 z-50 space-y-2 overflow-auto bg-white px-3 pb-10" : "space-y-2"}>
       {/* 필기 도구 */}
-      <div className={`flex flex-wrap items-center gap-1.5 ${drawing ? "sticky top-14 z-10 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-sm backdrop-blur" : ""}`}>
+      <div className={`flex flex-wrap items-center gap-1.5 ${drawing ? `sticky ${big ? "left-0 top-0 mx-auto max-w-5xl" : "top-14"} z-10 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-sm backdrop-blur` : ""}`}>
         {!drawing ? (
           <>
-            <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setDrawing(true)}>✎ 필기하기</button>
+            <button className="btn-ghost px-3 py-1.5 text-xs" onClick={startDrawing}>✎ 필기하기</button>
+            <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => { setBig(true); startDrawing(); }}>⛶ 크게 필기</button>
             <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setMemoOpen(!memoOpen)}>📝 풀이 메모{memo.trim() ? " ●" : ""}</button>
             {strokes.length > 0 && <span className="text-[11px] text-slate-500">필기 {strokes.length}획 저장됨</span>}
           </>
@@ -174,20 +199,37 @@ export function NoteQuestion({ ds, q }: { ds: Dataset; q: Question }) {
             ))}
             <ToolBtn on={tool === "hl"} onClick={() => setTool("hl")}>형광펜</ToolBtn>
             <ToolBtn on={tool === "eraser"} onClick={() => setTool("eraser")}>지우개</ToolBtn>
+            <ToolBtn on={tool === "move"} onClick={() => setTool("move")}>✋ 이동</ToolBtn>
             <ToolBtn onClick={undo} disabled={!hist.length}>되돌리기</ToolBtn>
             <ToolBtn onClick={() => strokes.length && confirmClear() && commit([])}>모두 지우기</ToolBtn>
-            <button className="btn-primary ml-auto px-3 py-1.5 text-xs" onClick={() => setDrawing(false)}>필기 끝</button>
+            <ToolBtn onClick={() => setSpace((v) => Math.min(4, Math.round((v + 0.5) * 10) / 10))}>+ 풀이 공간</ToolBtn>
+            {space > 0 && <ToolBtn onClick={() => setSpace((v) => Math.max(0, Math.round((v - 0.5) * 10) / 10))}>− 공간</ToolBtn>}
+            <ToolBtn on={big} onClick={() => { setBig(!big); setZoom(1); }}>{big ? "작게" : "⛶ 크게"}</ToolBtn>
+            {big && (
+              <span className="flex items-center gap-0.5 text-xs">
+                <ToolBtn onClick={() => setZoom((z) => Math.max(1, z - 0.5))} disabled={zoom <= 1}>－</ToolBtn>
+                <span className="w-10 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
+                <ToolBtn onClick={() => setZoom((z) => Math.min(3, z + 0.5))} disabled={zoom >= 3}>＋</ToolBtn>
+              </span>
+            )}
+            <button className="btn-primary ml-auto px-3 py-1.5 text-xs" onClick={() => { setDrawing(false); setBig(false); setZoom(1); }}>필기 끝</button>
           </>
         )}
       </div>
 
-      <QuestionPreview ds={ds} q={q} part="refs" />
-      <div ref={wrap} className="relative mx-auto max-w-2xl">
+      <div className={big ? "mx-auto max-w-5xl" : ""}><QuestionPreview ds={ds} q={q} part="refs" /></div>
+      <div ref={wrap} className={`relative ${big ? (zoom > 1 ? "[&>div]:max-w-none" : "mx-auto max-w-5xl [&>div]:max-w-none") : "mx-auto max-w-2xl"}`}
+        style={big && zoom > 1 ? { width: `${zoom * 100}%` } : undefined}>
         <QuestionPreview ds={ds} q={q} part="question" />
+        {space > 0 && (
+          // 풀이 공간: 옅은 줄이 있는 빈 칸 (높이는 가로 폭 대비라 화면 크기가 바뀌어도 필기가 그대로 맞음)
+          <div className="mt-2 rounded border border-dashed border-slate-300"
+            style={{ paddingBottom: `${space * 100}%`, backgroundImage: "repeating-linear-gradient(to bottom, transparent 0 31px, #e2e8f0 31px 32px)" }} />
+        )}
         <canvas
           ref={canvas}
-          className={`absolute left-0 top-0 ${drawing ? "cursor-crosshair" : "pointer-events-none"}`}
-          style={{ touchAction: drawing ? "none" : "auto" }}
+          className={`absolute left-0 top-0 ${drawing && tool !== "move" ? "cursor-crosshair" : "pointer-events-none"}`}
+          style={{ touchAction: drawing && tool !== "move" ? "none" : "auto" }}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
@@ -195,10 +237,10 @@ export function NoteQuestion({ ds, q }: { ds: Dataset; q: Question }) {
           onPointerLeave={(e) => e.buttons === 0 && up()}
         />
       </div>
-      {drawing && <p className="text-center text-[11px] text-slate-500">필기 중에는 화면이 움직이지 않아요. 넘기려면 &lsquo;필기 끝&rsquo;을 누르세요.</p>}
+      {drawing && <p className="text-center text-[11px] text-slate-500">아래 줄 칸에 풀이를 쓰고, 모자라면 &lsquo;+ 풀이 공간&rsquo;을 누르세요. 필기 중에 화면을 옮기려면 &lsquo;✋ 이동&rsquo;을 누른 뒤 밀고, 다시 펜을 고르세요.</p>}
 
       {memoOpen && (
-        <div className="mx-auto max-w-2xl">
+        <div className={`mx-auto ${big ? "max-w-5xl" : "max-w-2xl"}`}>
           <textarea
             className="field min-h-28 text-sm"
             placeholder="내 풀이, 헷갈린 점, 외울 것 등을 적어 두세요. 자동으로 저장됩니다."

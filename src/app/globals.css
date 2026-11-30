@@ -30,3 +30,6 @@ body {
 @utility chip {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
 }
+
+/* 문항 크게 필기하는 동안 화면 아래 고정 막대 숨김 */
+body[data-note-big] [data-bottombar] { display: none; }

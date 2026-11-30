@@ -2,7 +2,7 @@
 // 선의 좌표는 문제 그림의 '가로 폭'을 1로 놓은 값이라 화면 크기가 바뀌어도 같은 자리에 그려진다.
 import { idbDel, idbGet, idbSet } from "./idb";
 
-export type Tool = "pen" | "hl" | "eraser";
+export type Tool = "pen" | "hl" | "eraser" | "move";
 export interface Stroke {
   tool: "pen" | "hl";
   color: string;
@@ -14,6 +14,8 @@ export interface Stroke {
 export interface QuestionNote {
   strokes: Stroke[];
   memo: string;
+  /** 문제 아래 빈 풀이 공간의 높이 (가로 폭 대비, 0이면 없음) */
+  space?: number;
   updatedAt: string;
 }
 
@@ -23,7 +25,7 @@ const INDEX = "notes:index";
 export const loadNote = async (qid: string): Promise<QuestionNote | null> => (await idbGet<QuestionNote>(key(qid)).catch(() => null)) ?? null;
 
 export async function saveNote(qid: string, note: QuestionNote) {
-  const empty = !note.strokes.length && !note.memo.trim();
+  const empty = !note.strokes.length && !note.memo.trim() && !note.space;
   const index = new Set((await idbGet<string[]>(INDEX).catch(() => null)) ?? []);
   if (empty) {
     await idbDel(key(qid));
