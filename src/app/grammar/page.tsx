@@ -56,9 +56,7 @@ export default function GrammarPage() {
         <Link href="/range#grammar" className="btn-ghost">문법 범위 수정</Link>
       </div>
 
-      {range.subject !== "korean" ? (
-        <p className="card text-sm">문법 모아 보기는 국어 과목에서 쓸 수 있습니다. <Link href="/range" className="font-bold underline">시험 범위</Link>에서 과목을 국어로 바꿔 주세요.</p>
-      ) : noRange && !setting.separate ? (
+      {noRange && !setting.separate && range.subject === "korean" ? (
         <p className="card text-sm">시험 범위가 아직 없습니다. <Link href="/range" className="font-bold underline">시험 범위</Link>에서 음운·단어·문장 같은 문법 단원을 골라 주세요.</p>
       ) : null}
 
@@ -93,13 +91,13 @@ export default function GrammarPage() {
             </div>
           ))}
         </div>
-        {source !== "school" && !range.options.includeNational && (
+        {source !== "school" && !range.options.includeNational && !setting.separate && (
           <p className="text-xs text-amber-700">학평·모평·수능 문항을 보려면 <Link href="/range" className="underline">시험 범위</Link>에서 &lsquo;외부 기출 포함&rsquo;을 켜 주세요.</p>
         )}
       </section>
 
       {list.length === 0 ? (
-        range.subject === "korean" && <p className="py-8 text-center text-sm text-slate-500">고른 문법 유형에 해당하는 문항이 없습니다. <Link href="/range#grammar" className="underline">문법 범위</Link>에서 유형을 바꾸거나, 기출을 불러왔는지 확인해 주세요.</p>
+        <p className="py-8 text-center text-sm text-slate-500">고른 문법 유형에 해당하는 문항이 없습니다. <Link href="/range#grammar" className="underline">문법 범위</Link>에서 유형을 바꾸거나, 기출을 불러왔는지 확인해 주세요.</p>
       ) : mode === "one" ? (
         <OneByOne ds={ds} item={list[at]} index={at} count={list.length} onMove={(d) => setPos(Math.max(0, Math.min(list.length - 1, at + d)))}
           inWorkbook={workbook.includes(list[at].r.questionId)} onToggle={() => toggleWorkbook(list[at].r.questionId)} />

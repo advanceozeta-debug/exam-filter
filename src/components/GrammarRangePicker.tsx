@@ -28,7 +28,7 @@ export function GrammarRangePicker({ ds, range, onChange }: { ds: Dataset; range
     <section ref={box} id="grammar" className="card scroll-mt-20 space-y-3 border-emerald-300">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="font-bold">문법 범위 <span className="text-xs font-normal text-slate-500">(문법 모아 보기에서 풀 유형)</span></h2>
+          <h2 className="font-bold">문법 범위 <span className="text-xs font-normal text-slate-500">(국어 문법 · 문법 모아 보기에서 풀 유형)</span></h2>
           <p className="text-xs text-slate-500">필요한 문법 문제 유형만 고르세요. 아무것도 안 고르면 모든 유형이 나옵니다. 숫자는 지금 풀 수 있는 실제 기출 문항 수입니다.</p>
         </div>
         <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
@@ -38,7 +38,7 @@ export function GrammarRangePicker({ ds, range, onChange }: { ds: Dataset; range
       </div>
       <p className="text-xs text-slate-600">
         {setting.separate
-          ? "위의 시험 범위(개념·작품)와 상관없이, 고른 문법 유형의 기출을 모두 모읍니다. 아래 검색 조건(외부 기출 포함·연도 등)은 그대로 적용됩니다."
+          ? "위의 시험 범위(과목·개념·작품)와 상관없이, 고른 문법 유형의 국어 기출을 학교 기출과 학평·모평·수능에서 모두 모읍니다. 연도·문항 형식 같은 검색 조건은 그대로 적용됩니다."
           : "위의 시험 범위에 들어가는 문항 중에서 고른 문법 유형만 모읍니다."}
       </p>
 

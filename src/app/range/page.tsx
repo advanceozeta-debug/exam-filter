@@ -202,7 +202,7 @@ export default function RangePage() {
         </div>
       )}
 
-      {range.subject === "korean" && <GrammarRangePicker ds={ds} range={range} onChange={setRange} />}
+      <GrammarRangePicker ds={ds} range={range} onChange={setRange} />
 
       {/* 5-6, 5-7 */}
       <section className="card space-y-4">

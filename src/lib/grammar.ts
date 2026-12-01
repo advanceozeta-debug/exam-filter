@@ -124,7 +124,21 @@ export const grammarSetting = (range: ExamRange) => ({ separate: range.grammar?.
  * 따로 정하기: 검색 조건(과목·외부 기출·연도 등)만 맞으면 모든 문법 문항이 후보 (시험 범위 개념과 무관)
  * 시험 범위 따라가기: 맞춤 검색 결과 그대로
  */
-export function grammarCandidates(ds: Dataset, range: ExamRange): MatchResult[] {
+/**
+ * 문법은 국어 문항이므로, 시험 범위에서 다른 과목(수학 등)을 보고 있어도 국어 문법 문항을 찾는다.
+ * '따로 정하기'에서는 학평·모평·수능과 2015 개정 문항도 늘 포함한다 (문법 문항 대부분이 외부 기출).
+ */
+export function grammarRange(range: ExamRange): ExamRange {
+  const separate = grammarSetting(range).separate;
+  return {
+    ...range,
+    subject: "korean",
+    options: separate ? { ...range.options, includeNational: true, include2015: true } : range.options,
+  };
+}
+
+export function grammarCandidates(ds: Dataset, rangeIn: ExamRange): MatchResult[] {
+  const range = grammarRange(rangeIn);
   if (!grammarSetting(range).separate) return searchQuestions(ds, range).results;
   const I = idx(ds);
   const out: MatchResult[] = [];
