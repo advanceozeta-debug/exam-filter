@@ -199,6 +199,9 @@ export function analyzeLayout(
     const t = l.text.trim();
     let instr = parseInstruction(t);
     let essay = t.match(RE_ESSAY);
+    // '[3 서술형]'처럼 번호가 앞에 오는 형식
+    const essay2 = !essay ? t.match(/^\s*[\[［]\s*(\d{1,2})\s*(서\s*술\s*형|서\s*답\s*형|논\s*술\s*형|단\s*답\s*형)\s*[\]］]/) : null;
+    if (essay2) essay = [essay2[0], essay2[2], essay2[1]] as unknown as RegExpMatchArray;
     // 원본 오타 '7, 그림은…' (마침표 대신 쉼표): 바로 다음 번호일 때만
     const comma = t.match(/^\s*(\d{1,2})\s*,\s*(?=[가-힣])/);
     const q = t.match(RE_Q) ?? (comma && Number(comma[1]) === expected && !essaySection ? ([comma[0], comma[1], "."] as unknown as RegExpMatchArray) : null);
@@ -273,6 +276,15 @@ export function analyzeLayout(
       continue;
     }
     cur.lines.push(l);
+  }
+
+  // '[서답형2] 다음 글을 읽고 물음에 답하시오.' 뒤에 따로 번호 붙은 문항이 없으면, 그 지시문 덩어리 자체가 서답형 2번 문항
+  for (let bi = 0; bi < blocks.length; bi++) {
+    const b = blocks[bi];
+    if (b.kind !== "passage" || b.range || !b.writtenRange || b.writtenRange[0] !== b.writtenRange[1]) continue;
+    const k = b.writtenRange[0];
+    if (blocks.some((x) => x.kind === "question" && x.number === 100 + k)) continue;
+    blocks[bi] = { kind: "question", lines: b.lines, number: 100 + k, label: `서답형 ${k}`, essay: true };
   }
 
   // 3) 영역 좌표 계산: 같은 페이지·단에서 다음 블록 시작 직전까지 (그림·그래프 포함되도록)
