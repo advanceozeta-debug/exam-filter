@@ -153,7 +153,7 @@ type Block =
 export function analyzeLayout(
   paperId: string,
   pages: PageInput[],
-  ctx: { concepts?: Concept[]; works?: Work[]; singleColumn?: boolean; maxQuestion?: number } = {},
+  ctx: { concepts?: Concept[]; works?: Work[]; singleColumn?: boolean; maxQuestion?: number; colTopY?: number } = {},
 ): LayoutResult {
   const lines = readingOrder(pages, ctx.singleColumn);
   const maxQ = ctx.maxQuestion ?? 60; // 문제 모음집은 번호가 수백 번까지 간다
@@ -287,8 +287,18 @@ export function analyzeLayout(
     }
     const regs: SourceRegion[] = [];
     let order = 0;
+    let gi = 0;
     for (const [, ls] of groups) {
-      const top = Math.min(...ls.map((l) => l.y));
+      let top = Math.min(...ls.map((l) => l.y));
+      // 다음 단으로 이어지는 부분이 그 단의 맨 처음이면, 글자 없는 그림(보기 그림 등)이 위에 있을 수 있으므로 단 맨 위부터
+      if (gi++ > 0) {
+        const { page: pg, col: cl } = ls[0];
+        const above = body.some((l) => l.page === pg && l.col === cl && l.y < top - 0.001 && (firstLineOfBlock.get(l) ?? -1) !== bi);
+        if (!above) {
+          const pageTop = ctx.colTopY ?? Math.min(...body.filter((l) => l.page === pg).map((l) => l.y));
+          top = Math.min(top, pageTop);
+        }
+      }
       const lastBottom = Math.max(...ls.map((l) => l.y + l.h));
       const { page, col, colX0, colX1 } = ls[0];
       // 같은 페이지·단에서 이 블록 뒤에 오는 다른 블록의 첫 줄
