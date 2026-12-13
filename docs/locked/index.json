@@ -96,11 +96,6 @@
    "bytes": 3050376
   },
   {
-   "file": "pack-20-ab0d2ed262.bin",
-   "label": "잠긴 기출 묶음 20",
-   "bytes": 7932462
-  },
-  {
    "file": "pack-21-3492464aed.bin",
    "label": "잠긴 기출 묶음 21",
    "bytes": 7266664
@@ -119,6 +114,11 @@
    "file": "pack-24-e76ad048b9.bin",
    "label": "잠긴 기출 묶음 24",
    "bytes": 2448629
+  },
+  {
+   "file": "pack-24-05e576a271.bin",
+   "label": "잠긴 기출 묶음 24",
+   "bytes": 7932459
   }
  ]
 }
